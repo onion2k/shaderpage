@@ -1,6 +1,6 @@
 # Shader brochure: a web page drawn through a WebGPU shader
 
-State: building, part 9 of 9.
+State: landed on main at eede979, 2026-11-27.
 
 ## Context
 
@@ -269,7 +269,7 @@ switched to it, each to its own tests, with the full pass once at the end.
 - [x] 8. **Effects control and reduced motion.** Check: criteria 8, 9.
   Also added: `?test=live`, the test API on the real clock and loop,
   since every other browser test holds the clock still.
-- [ ] 9. **The pass.** Full check, look pictures written and looked at,
+- [x] 9. **The pass.** Full check, look pictures written and looked at,
   perf baseline written, each new test mutation-checked, report point by
   point. Check: all 14 criteria green; nothing committed until you ask.
   Run 2026-11-27: full check green three times running (173 unit tests,
@@ -279,4 +279,4 @@ switched to it, each to its own tests, with the full pass once at the end.
   look pictures, none moving between ten fresh loads. Found in the pass
   and fixed: a shockwave crossing the canvas's edge smeared the edge
   column into a stripe, so the texture is now mirrored past its edges.
-  Left open until it is pushed: the remote's `main` is still at `fbfa43d`.
+  Pushed to the remote's `main` at `eede979`.
