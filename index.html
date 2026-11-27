@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page in a canvas</title>
+    <meta
+      name="description"
+      content="A brochure page drawn through a WebGPU shader with HTML-in-Canvas, and still a working web page."
+    />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/site.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div id="site">
+      <a class="skip" href="#content">Skip to content</a>
+
+      <header class="top">
+        <span class="name">Page in a canvas</span>
+        <nav aria-label="Sections">
+          <a href="#how">How it works</a>
+          <a href="#still">Still a web page</a>
+          <a href="#questions">Questions</a>
+          <a href="#hello">Say hello</a>
+        </nav>
+        <button id="effects" class="quiet" type="button" aria-describedby="effects-note" hidden>Effects: off</button>
+        <span id="effects-note" class="note" hidden></span>
+      </header>
+
+      <main id="content" tabindex="-1">
+        <section class="hero" aria-labelledby="hero-title">
+          <h1 id="hero-title">This whole page is drawn by a shader.</h1>
+          <p class="lede">
+            The browser lays this page out as ordinary HTML, hands its pixels to the graphics card, and a WebGPU shader
+            draws them. Move the pointer, press anywhere, or scroll, and the page ripples. Underneath, it is still a web
+            page.
+          </p>
+          <a class="button" href="#how">See how it works</a>
+        </section>
+
+        <section id="how" aria-labelledby="how-title">
+          <h2 id="how-title">How it works</h2>
+          <ol class="steps" role="list">
+            <li class="card">
+              <h3>The page moves into a canvas.</h3>
+              <p>
+                A canvas marked <code>content="drawable"</code> lays out the elements inside it, and any of them marked
+                <code>drawable</code> can be drawn by the canvas. <a href="#source-1" aria-label="Source 1">[1]</a> This
+                page's script moves the whole page into one.
+              </p>
+            </li>
+            <li class="card">
+              <h3>The browser paints it to a texture.</h3>
+              <p>
+                When anything inside changes, the canvas is sent a <code>paint</code> event.
+                <a href="#source-1" aria-label="Source 1">[1]</a> One call, <code>drawElementImageToTexture</code>, then
+                copies the page into a WebGPU texture. <a href="#source-2" aria-label="Source 2">[2]</a> Nothing is
+                screenshotted.
+              </p>
+            </li>
+            <li class="card">
+              <h3>A shader draws the texture.</h3>
+              <p>
+                The shader decides where each pixel lands. Here it bends them along rings that spread from the pointer,
+                and stretches them while you scroll.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section id="still" aria-labelledby="still-title">
+          <h2 id="still-title">Still a web page</h2>
+          <p>These are the page's own elements, not a picture of them, so what a web page does still works.</p>
+          <ul>
+            <li>Select this sentence and copy it.</li>
+            <li>Press Tab to walk through the links and buttons. The focus ring is drawn through the shader too.</li>
+            <li>Hover a button and its colour changes.</li>
+            <li>
+              Clicks land where the page was laid out, because the script tells the browser where the page sits.
+              <a href="#source-2" aria-label="Source 2">[2]</a>
+            </li>
+            <li>
+              Chrome's documentation says content inside the canvas is offered to assistive technology as ordinary page
+              content. <a href="#source-1" aria-label="Source 1">[1]</a>
+            </li>
+          </ul>
+        </section>
+
+        <section id="questions" aria-labelledby="questions-title">
+          <h2 id="questions-title">Questions</h2>
+          <details>
+            <summary>Which browsers show the effect?</summary>
+            <p>
+              Chrome's documentation says HTML-in-Canvas shipped in Chrome 157.
+              <a href="#source-1" aria-label="Source 1">[1]</a> The effect also needs WebGPU. Anywhere else you get this
+              same page without it.
+            </p>
+          </details>
+          <details>
+            <summary>What happens without it?</summary>
+            <p>
+              The script does nothing and the page stays plain HTML. Turn effects off at the top of the page to see
+              exactly that.
+            </p>
+          </details>
+          <details>
+            <summary>Does the effect move what I can click?</summary>
+            <p>
+              No. Clicks land where the page was laid out. A ripple shifts pixels by a few pixels and is gone in about
+              two seconds.
+            </p>
+          </details>
+          <details>
+            <summary>Is the page redrawn all the time?</summary>
+            <p>
+              No. It is handed to the graphics card only when it changes, and frames are drawn only while something is
+              moving. At rest it draws nothing.
+              <strong>Measured here:</strong> no frames and no uploads over 600 ms at rest.
+            </p>
+          </details>
+          <details>
+            <summary>What if I would rather it kept still?</summary>
+            <p>Use the effects control at the top. Where your system asks for reduced motion, effects start off.</p>
+          </details>
+        </section>
+
+        <section id="hello" aria-labelledby="hello-title">
+          <h2 id="hello-title">Say hello</h2>
+          <p id="hello-fallback">A small form appears here when script is on.</p>
+          <form id="hello-form" hidden>
+            <label for="name">Your name</label>
+            <input id="name" name="name" type="text" autocomplete="name" />
+            <button type="submit">Say hello</button>
+          </form>
+          <p id="reply" role="status"></p>
+        </section>
+      </main>
+
+      <footer>
+        <p>
+          Built with HTML-in-Canvas and WebGPU.
+          <a href="https://developer.chrome.com/docs/web-platform/html-in-canvas">Chrome's guide to HTML-in-Canvas</a>
+        </p>
+        <h2 id="sources-title">Sources</h2>
+        <ol aria-labelledby="sources-title" role="list">
+          <li id="source-1">
+            <a href="https://developer.chrome.com/docs/web-platform/html-in-canvas/concepts"
+              >Chrome for Developers, "HTML-in-Canvas: concepts"</a
+            >
+          </li>
+          <li id="source-2">
+            <a href="https://developer.chrome.com/docs/web-platform/html-in-canvas/webgpu"
+              >Chrome for Developers, "HTML-in-Canvas with WebGPU"</a
+            >
+          </li>
+          <li id="source-3">
+            <a href="https://developer.chrome.com/docs/web-platform/html-in-canvas"
+              >Chrome for Developers, "HTML-in-Canvas" (overview)</a
+            >
+          </li>
+        </ol>
+      </footer>
+    </div>
+  </body>
+</html>

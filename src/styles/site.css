@@ -1,0 +1,345 @@
+/*
+ * The page's layout and look, read from tokens.css: no colour is written here. There is no animation and no
+ * transition, so nothing needs the reduced-motion block; if one is added it goes inside
+ * `@media (prefers-reduced-motion: no-preference)`, and test/motion.test.ts fails it otherwise.
+ */
+
+* {
+  box-sizing: border-box;
+}
+
+/* An element with `hidden` stays hidden whatever display a rule below gives it: the form and the effects control
+   rely on this to be absent with no script. */
+[hidden] {
+  display: none !important;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--ground);
+  /* Text grows with the reader's own size and with zoom; nothing here fixes it in pixels. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--text-size);
+  font-weight: var(--body-weight);
+  line-height: var(--line-height);
+  overflow-wrap: break-word;
+}
+
+/* Every block lines up on one gutter, and on a wide screen on a column centred in it. */
+.top,
+main > section,
+footer {
+  padding-inline: max(var(--gutter), calc((100% - 72rem) / 2));
+}
+
+h1,
+h2,
+h3 {
+  font-weight: var(--heading-weight);
+  line-height: var(--heading-line-height);
+  margin: 0 0 var(--space);
+  overflow-wrap: break-word;
+}
+
+h1 {
+  font-size: var(--h1-size);
+  letter-spacing: -0.02em;
+  max-width: 14ch;
+}
+
+h2 {
+  font-size: var(--h2-size);
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: var(--h3-size);
+}
+
+p,
+ul,
+ol {
+  margin: 0 0 var(--space);
+  max-width: var(--measure);
+}
+
+code {
+  font: inherit;
+  font-weight: var(--heading-weight);
+}
+
+/* Links are underlined, so colour is never the only sign of one. */
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule);
+  text-underline-offset: 0.2em;
+}
+
+/* The ring is one width and one colour everywhere, offset so it sits on the ground and not on the control. */
+:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-gap);
+}
+
+main:focus {
+  outline: none;
+}
+
+/* The skip link is the first thing Tab reaches. Off the top until focused, then in the corner. */
+.skip {
+  position: absolute;
+  left: var(--gutter);
+  top: 0;
+  z-index: 1;
+  transform: translateY(-200%);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 1rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--heading-weight);
+}
+
+.skip:focus {
+  transform: translateY(var(--focus-gap));
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding-block: 0.75rem;
+  border-bottom: var(--rule) solid var(--edge);
+}
+
+.name {
+  font-weight: var(--heading-weight);
+  font-size: 1.25rem;
+  margin-right: auto;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+nav a,
+.button,
+button,
+summary {
+  min-height: var(--target);
+  min-width: var(--target);
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Square controls with a 2px edge: no pills. */
+.button,
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1.25rem;
+  font: inherit;
+  font-weight: var(--heading-weight);
+  background: var(--accent);
+  color: var(--on-accent);
+  border: var(--rule) solid var(--accent);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+button.quiet {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--edge);
+}
+
+main > section {
+  padding-block: 3rem;
+  border-top: var(--rule) solid var(--edge);
+}
+
+main > section:first-child {
+  border-top: 0;
+}
+
+/* The chart grid the ripple will bend: ruled lines, 1px, every 40px. */
+.hero {
+  padding-block: clamp(2.5rem, 8vw, 5rem);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 calc(var(--grid-step) - 1px),
+      var(--grid) calc(var(--grid-step) - 1px) var(--grid-step)
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(var(--grid-step) - 1px),
+      var(--grid) calc(var(--grid-step) - 1px) var(--grid-step)
+    );
+}
+
+.lede {
+  font-size: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  max-width: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem;
+}
+
+.card {
+  background: var(--card);
+  color: var(--on-card);
+  padding: 1.5rem;
+  border-left: var(--card-edge) solid var(--accent);
+}
+
+/* On the pale card the amber of a link would be unreadable, so links there take the card's ink. */
+.card a {
+  color: var(--on-card);
+}
+
+.card p {
+  margin: 0;
+}
+
+.card h3 {
+  margin-bottom: 0.5rem;
+}
+
+details {
+  max-width: var(--measure);
+  border: var(--rule) solid var(--edge);
+  margin-bottom: 1rem;
+  padding: 0 1rem;
+}
+
+summary {
+  display: list-item;
+  padding: 0.5rem 0;
+  font-weight: var(--heading-weight);
+  cursor: pointer;
+}
+
+details p {
+  margin: 0;
+  padding-bottom: 1rem;
+}
+
+#hello-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+label {
+  flex-basis: 100%;
+  font-weight: var(--heading-weight);
+}
+
+input {
+  min-height: var(--target);
+  width: min(100%, 16rem);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  background: var(--field);
+  color: var(--field-text);
+  border: var(--rule) solid var(--field-edge);
+  border-radius: 0;
+}
+
+#reply {
+  margin: 1rem 0 0;
+  font-weight: var(--heading-weight);
+}
+
+#reply:empty {
+  margin: 0;
+}
+
+footer {
+  padding-block: 2rem;
+  border-top: var(--rule) solid var(--edge);
+  color: var(--muted);
+  font-size: var(--small-size);
+}
+
+footer h2 {
+  font-size: 1.125rem;
+}
+
+footer ol {
+  padding-left: 1.5rem;
+}
+
+footer li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+/* The effects control keeps one width whichever of its three labels it holds (the longest, "unavailable in this
+   browser", wraps inside it), so turning effects on and off, or finding them unavailable, moves nothing else in the
+   header. */
+#effects {
+  width: 14rem;
+  text-align: center;
+}
+
+/* Why the effects are unavailable. It takes a row under the header's own, so that it moves nothing in that row. */
+.note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--small-size);
+  max-width: var(--measure);
+}
+
+/*
+ * Only once the script has moved the page into a full-screen canvas (src/canvas/wrap.ts). The canvas lays its child
+ * out shrink-to-fit, so the child, the one drawable scroll container, is given the whole view; the page then scrolls
+ * inside it and the document does not. The container carries the ground itself, since the canvas is drawn from it
+ * alone and the body's own ground is not part of what is drawn, and is positioned so that the skip link, which is
+ * placed against the nearest positioned ancestor, still scrolls away with the page.
+ */
+.in-canvas body {
+  overflow: hidden;
+}
+
+.in-canvas #fx {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+}
+
+.in-canvas #fx-page {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: auto;
+  background: var(--ground);
+}

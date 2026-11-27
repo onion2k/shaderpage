@@ -1,0 +1,12 @@
+dist
+node_modules
+package-lock.json
+.claude
+test-results
+playwright-report
+
+# the two example pages are kept byte for byte as they were first written
+examples/
+
+# plans are prose agreed with Chris and are not reformatted behind his back
+plans/
