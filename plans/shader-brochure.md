@@ -1,6 +1,6 @@
 # Shader brochure: a web page drawn through a WebGPU shader
 
-State: building, part 7 of 9.
+State: building, part 9 of 9.
 
 ## Context
 
@@ -131,8 +131,9 @@ the script moves the page into the canvas and draws it through one shader:
 - **No script, no API, no WebGPU, no adapter, device lost:** plain page in
   each; device lost also unwraps and says so in the control.
 - **Set-up fails after the page has moved:** it is moved back.
-- **Reduced motion changed while open:** the control follows it once, and
-  not again after you have used the control.
+- **Reduced motion changed while open:** the control follows each change
+  of the system's setting, until you have used the control yourself;
+  after that it never moves by itself.
 - **Resize, zoom, pixel ratio change, rotate:** grid follows; a grid past
   the GPU's largest texture is clamped (softer, not broken).
 - **Page changes while in the canvas** (hover, typing, `<details>`, the
@@ -254,16 +255,28 @@ switched to it, each to its own tests, with the full pass once at the end.
 - [x] 6. **Effect sums.** `ripples.ts`, `scroll.ts`, `uniforms.ts`,
   `sizing.ts`, `clock.ts`, `support.ts`. Check: their unit tests,
   criterion 14.
-- [ ] 7. **Canvas and shader.** `wrap.ts`, `renderer.ts`, `page.wgsl`,
+- [x] 7. **Canvas and shader.** `wrap.ts`, `renderer.ts`, `page.wgsl`,
   `main.ts`, `test-api.ts`. Check: criteria 2 to 7, 10, 11.
-  Built 2026-11-27; left open until the rest tolerance is in its tests.
+  Built 2026-11-27; the rest tolerance went into its tests with part 8.
   Found on the way: `step(seconds)` runs slices of at most 0.1 s, because
   the scroll sum caps one easing step there; the first frame after a
   wheel move eases by a full 0.1 s, as the approved mock did; and after a
   click on an empty part of the page (focus on `main`), turning effects
-  off scrolls the document from 0 to 74 px. That last is a bug, for part
-  8.
-- [ ] 8. **Effects control and reduced motion.** Check: criteria 8, 9.
+  off scrolls the document from 0 to 74 px. That last was a bug, fixed in
+  part 8: after the page is moved back the browser has a scroll of its
+  own to apply at its next layout, so the layout is forced before the
+  scroll offset is restored.
+- [x] 8. **Effects control and reduced motion.** Check: criteria 8, 9.
+  Also added: `?test=live`, the test API on the real clock and loop,
+  since every other browser test holds the clock still.
 - [ ] 9. **The pass.** Full check, look pictures written and looked at,
   perf baseline written, each new test mutation-checked, report point by
   point. Check: all 14 criteria green; nothing committed until you ask.
+  Run 2026-11-27: full check green three times running (173 unit tests,
+  80 browser tests, 59 s; quick check 3.7 s). Script work per frame:
+  median 0.3 ms scrolling, 0.1 ms with eight shockwaves, against the 4 ms
+  budget. First visit downloads 29,892 bytes, 11,544 gzipped. Sixteen
+  look pictures, none moving between ten fresh loads. Found in the pass
+  and fixed: a shockwave crossing the canvas's edge smeared the edge
+  column into a stripe, so the texture is now mirrored past its edges.
+  Left open until it is pushed: the remote's `main` is still at `fbfa43d`.

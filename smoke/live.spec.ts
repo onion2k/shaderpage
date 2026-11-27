@@ -5,15 +5,24 @@ import { open, state, watchErrors } from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
-/** Waits for `count` animation frames and says how the counts moved across them. */
+/**
+ * Waits for `count` animation frames and says how the counts moved across them, and whether any of the page's script
+ * ran in them: the loop that is still asking for frames shows in `site.timings()` even when it draws nothing.
+ */
 function across(page: Page, count: number) {
   return page.evaluate(async (n) => {
     const site = window.site;
     if (!site) throw new Error('no window.site');
     const before = site.state();
+    const lastWork = () => site.timings().at(-1)?.at;
+    const worked = lastWork();
     for (let i = 0; i < n; i++) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const after = site.state();
-    return { frames: after.frames - before.frames, uploads: after.uploads - before.uploads };
+    return {
+      frames: after.frames - before.frames,
+      uploads: after.uploads - before.uploads,
+      scriptRan: lastWork() !== worked,
+    };
   }, count);
 }
 
@@ -38,11 +47,12 @@ test.describe('real time', () => {
     expect(first.ripples).toBeGreaterThanOrEqual(1);
     const moving = await across(page, 10);
     expect(moving.frames, 'frames drawn across 10 animation frames while a ripple lives').toBeGreaterThan(0);
+    expect(moving.scriptRan, 'the loop ran while a ripple lives').toBe(true);
     expect((await state(page)).frames).toBeGreaterThan(start.frames);
 
     await untilRest(page);
     const rest = await across(page, 30);
-    expect(rest).toEqual({ frames: 0, uploads: 0 });
+    expect(rest).toEqual({ frames: 0, uploads: 0, scriptRan: false });
     expect((await state(page)).ripples).toBe(0);
     expect(errors).toEqual([]);
   });
@@ -67,6 +77,6 @@ test.describe('real time', () => {
     await page.waitForFunction(() => window.site?.state().scroll === 0);
     await untilRest(page);
     expect((await state(page)).scroll).toBe(0);
-    expect(await across(page, 30)).toEqual({ frames: 0, uploads: 0 });
+    expect(await across(page, 30)).toEqual({ frames: 0, uploads: 0, scriptRan: false });
   });
 });

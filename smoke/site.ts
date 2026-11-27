@@ -20,6 +20,7 @@ interface SiteApi {
   step(seconds: number): boolean;
   effects(on: boolean): Promise<void>;
   loseDevice(): void;
+  timings(): { kind: 'paint' | 'tick'; at: number; ms: number }[];
 }
 declare global {
   interface Window {

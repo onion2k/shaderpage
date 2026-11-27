@@ -14,6 +14,7 @@ import { onSettingChange, startsOn } from './effects/preference';
 import { createScroll } from './effects/scroll';
 import { packUniforms, UNIFORM_FLOATS } from './effects/uniforms';
 import { reply } from './hello';
+import { createTimings } from './timings';
 import type { SiteHooks, SiteState } from './test-api';
 
 function wireHello(): void {
@@ -57,6 +58,7 @@ function start(): void {
   const scroll = createScroll();
   const frame = createFrame({ ripples, scroll, clock });
   const uniforms = new Float32Array(UNIFORM_FLOATS);
+  const timings = createTimings();
 
   let session: Session | undefined;
   let reason: string | null = null;
@@ -115,8 +117,10 @@ function start(): void {
     raf = requestAnimationFrame(() => {
       raf = 0;
       if (!session) return;
+      const began = performance.now();
       const result = frame.tick();
       if (result.draw) render(session);
+      timings.record('tick', began, performance.now() - began);
       if (result.more) schedule();
     });
   }
@@ -175,11 +179,13 @@ function start(): void {
     canvas.addEventListener(
       'paint',
       () => {
+        const began = performance.now();
         try {
           if (renderer.upload(container)) {
             uploads++;
             render(current);
           }
+          timings.record('paint', began, performance.now() - began);
         } catch (error) {
           fail(
             `The page could not be handed to the graphics card: ${error instanceof Error ? error.message : String(error)}`,
@@ -302,6 +308,7 @@ function start(): void {
     }),
     effects: (on) => request(on),
     loseDevice: () => session?.renderer.device.destroy(),
+    timings: () => timings.list(),
   };
 
   async function run(): Promise<void> {

@@ -53,7 +53,14 @@ export async function createRenderer(): Promise<Renderer> {
       vertex: { module, entryPoint: 'vs' },
       fragment: { module, entryPoint: 'fs', targets: [{ format }] },
     });
-    const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    // A shockwave near an edge reaches for pixels past it. Mirrored, those are the page's own edge again; clamped,
+    // the last column was smeared into a stripe wherever it held a grid line.
+    const sampler = device.createSampler({
+      magFilter: 'linear',
+      minFilter: 'linear',
+      addressModeU: 'mirror-repeat',
+      addressModeV: 'mirror-repeat',
+    });
     const uniformBuffer = device.createBuffer({
       size: UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,

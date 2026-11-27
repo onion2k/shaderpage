@@ -4,7 +4,7 @@ A demo site: an ordinary brochure page drawn through a WebGPU shader, using the 
 feature, so that effects can be laid over a page that stays a working web page. The plan is
 `plans/shader-brochure.md`; it says what will be built and why.
 
-Updated on 2026-11-27 after parts 5 (plain page), 6 (effect sums), 7 (canvas and shader) and 8 (effects control and reduced motion). Nothing is committed yet. Where a thing does
+Updated on 2026-11-27 after part 9 (the pass: perf gate, look pictures, mutation checks). Nothing is committed yet. Where a thing does
 not exist, this file says so: read it as "not yet", not as "not wanted". The guardrails kit is not installed; the
 rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held to, and
 `~/.claude/rules/websites.md` is read when the site's files are (WCAG 2.2 AAA less 3.1.3 to 3.1.6).
@@ -14,12 +14,14 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
 - `npm run dev`: Vite on port 5182 (strict, so a clash fails rather than moving).
 - `npm run check:quick`: Prettier check, `tsc` for `src/` and for the tooling, ESLint (type-aware), then Vitest.
   It is the pre-commit hook (`.githooks/pre-commit`, wired by `npm install` through `prepare`).
-- `npm run check`: the quick check, then `build`, then `smoke`.
+- `npm run check`: the quick check, then `build`, then `smoke` (which includes the perf and look specs). About 3.7 s
+  for the quick check and 59 s for the whole (173 unit and 80 smoke tests), on this Mac.
 - Each on its own: `format` / `format:check`, `typecheck`, `lint`, `test` (Vitest, `test/**/*.test.ts`), `build`
   (typecheck, then Vite), `preview`.
 - `npm run smoke`: every Playwright spec in `smoke/`, against the Vite dev server on 5182. `look` runs the look spec;
-  `look:update` writes its pictures; `perf` and `perf:update` are for a perf spec that does not exist yet. Only run an
-  update when the change is meant to move the pictures, and look at each one written.
+  `look:update` writes its pictures; `perf` builds, then runs the perf spec; `perf:update` builds and writes
+  `smoke/perf-baseline.json` (`PERF_UPDATE=1`). Only run an update when the change is meant to move the pictures or
+  the baseline, and look at each picture written. The perf spec reads `dist/`, so it is run after a build.
 - Playwright drives the installed Google Chrome (`channel: 'chrome'`, headless), not its bundled Chromium, which
   is version 153 and too old for HTML-in-Canvas.
 
@@ -44,7 +46,9 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   `renderer.ts` (adapter, device, pipeline, texture, upload, draw; counts nothing), `drawable.d.ts` (types the
   browser has and `lib.dom` lacks). `src/clock.ts`: real or stepped time. `src/test-api.ts`: `window.site`.
   `src/env.d.ts`: WebGPU and Vite client types.
-- Not yet written: `smoke/perf.spec.ts`.
+- `src/timings.ts`: the bounded record (last 600) of script ms in the `paint` handler and the loop's tick, and
+  `perFrame` which sorts it into animation frames. `smoke/perf.spec.ts` (+ `test/perf-judging.ts`, the centiles and
+  `judge`, with unit tests), `smoke/look-scenes.ts` (the look scenes, said once), `smoke/rest.spec.ts` (`expectRest`).
 - `test/`: Vitest, in Node, no browser. `smoke/`: Playwright (`site.ts` holds the helpers: open with `?test` or `?test=live`, `settle`, `step`, pixel `diff` sorted into bands, and
   `expectRest`, which holds the rest tolerance, said once there). `smoke/screens/`: the look pictures.
 - `examples/`: two pages (`html_in_canvas_sphere_demo.html`, `webgpu2.html`) kept byte for byte as first written.
@@ -66,7 +70,7 @@ loop runs. `window.site`: `step(seconds)` moves the clock (as frames of at most 
 eases in one step, so `step(1)` settles a scroll) and draws once if any frame said to, returning whether it did;
 `state()` is `{ wrapped, reason, uploads, frames, ripples, scroll, grid, sizedBy }`; `effects(on)` is the same
 `request(on)` the control's press calls (it does not count as the visitor's choice, so the system's setting still
-moves it); `loseDevice()` destroys the GPU device. With `?test=live` the same `window.site` has the real clock and the
+moves it); `loseDevice()` destroys the GPU device; `timings()` is the last 600 `{ kind: 'paint' | 'tick', at, ms }` of script work. With `?test=live` the same `window.site` has the real clock and the
 real animation-frame loop, and `step` throws: `smoke/live.spec.ts` uses it, waiting on conditions, never on a fixed
 time. Without `?test` none of it exists and time is real. `smoke/plain.spec.ts` runs with script off
 (`javaScriptEnabled: false`) and with it on; `smoke/canvas.spec.ts` drives the canvas page as a user does;
@@ -88,7 +92,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   and no listener behind (held); an address `#section` on load (held).
 - Touch, and printing (printing is not reachable in the first version).
 - The control is reachable by Tab alone and at least 44 by 44 in both states (held). Its width is fixed at 14rem
-  for all three labels, so the nav does not move (held at 1280, 390 and 320).
+  for all three labels, so the nav does not move (held at 1280; at 390 and 320 the nav wraps and a wider control was not caught).
 - Widths 1280, 390 and 320 (held for overflow and by pictures at 320 and 1280), and 200% zoom (held for overflow
   at 640 by 400 only).
 
@@ -104,15 +108,29 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   (`smoke/canvas.spec.ts`): criteria 2 to 7, 10 and 11 and the canvas edge cases, in Chrome on this GPU; criterion 4
   is exactly zero at the top and within the rest tolerance elsewhere (no `test.fail` is left). (`smoke/control.spec.ts`):
   criteria 8 and 9 and the control. (`smoke/live.spec.ts`): the real-time loop.
-- **Look** (`smoke/look.spec.ts`, pictures `smoke/screens/plain-320.png` and `plain-1280.png`, `maxDiffPixels: 0`):
-  the plain page, script off. They are this Mac's Chrome and its fonts; a Chrome update can move them.
-- **Perf** (`smoke/perf.spec.ts`, baseline file): does not exist yet, and there is no baseline.
+- **Look** (`smoke/look.spec.ts`, scenes in `smoke/look-scenes.ts`, pictures in `smoke/screens/`): the two plain
+  pictures (script off, 320 and 1280, `maxDiffPixels: 0`, Playwright's default `threshold` 0.2, so a 1-level change
+  to the ground does not move them) and 14 canvas pictures at ratio 2, time stepped: rest, a shockwave 0.35 s after a
+  press, mid-scroll (criterion 6's recipe) and a keyboard focus ring, each at 1280 and 390; the effects control on,
+  off and unavailable, header only, at 1280 and 320. `maxDiffPixels: 0` and `threshold: 0`: ten fresh loads of each
+  scene moved 0 pixels (measurement in the spec's header). This Mac's Chrome, GPU and fonts only. A change meant to
+  move them: `npm run look:update`, then look at each.
+- **Perf** (`smoke/perf.spec.ts`, baseline `smoke/perf-baseline.json`, judging `test/perf-judging.ts`): three scenes
+  at 1280x800, ratio 2, `?test=live`, warmed up, 120 animation frames: wheel scrolling, eight shockwaves, both.
+  Held two ways. Budget, absolute: median script work per frame under 4 ms (measured 0.1 to 0.3). Baseline, both ways:
+  median and 95th centile within 40% or one timer step of 0.1 ms; uploads and draws per frame within 15%. The
+  tolerance and the 12-run wobble that chose it are written in the spec's header. The time figures are coarse
+  (`performance.now()` reads in 0.1 ms steps): the gate sees a doubling, not a 10% slip. Download of a first visit
+  (HTML, CSS, JS of `dist/`, raw 29,892 and gzip 11,544 bytes): not over the baseline plus 10%, written in the
+  baseline file. Idle is criterion 10, not repeated here.
 - `npm run build` runs `tsc` then Vite; the build links the stylesheets and bundles `main.ts`.
 
 ## Done here
 
-A change is done when `npm run check` is green, with the perf gate once it exists, and the acceptance criteria in
-the plan it belongs to each have a test seen failing first. Look at every picture written.
+A change is done when `npm run check` is green (perf and look included), and the acceptance criteria in the plan it
+belongs to each have a test seen failing first. Look at every picture written. A baseline or picture is written again
+only for a change meant to move it, after the swing is shown to be real (run `perf` ten times first), and the commit
+says the figure before and after.
 
 ## What is not held
 
@@ -126,8 +144,9 @@ the plan it belongs to each have a test seen failing first. Look at every pictur
   agreed in the plan under criterion 4): none over 24 of 255 levels, at most 120 over 2 levels, at most 1,000 at 1 or 2. Measured: 82 to 86 pixels half-way down, up to 19 levels, on the list's round bullet markers (Chrome draws them
   differently inside the canvas); 371 to 795 pixels at 640 by 400, ratio 4, by up to 2 levels, where two loads of the
   same page already differ. A test shows the tolerance still catches a 0.35 s ripple and a page 1 CSS px out.
-- **The double draw in real time is measured, not gated.** While scrolling, a frame can be drawn by the loop and again
-  by the `paint` handler: once, 60 wheel events drew 134 frames over 122 animation frames, with 30 uploads.
+- **The double draw in real time is held only as a baseline.** While scrolling, a frame is drawn by the loop and again
+  by the `paint` handler: about 1.98 draws and 0.99 uploads per animation frame. It is in the perf baseline (within
+  15%), not budgeted, and it is not fixed.
 - **`site.step` is several frames, not one.** A single tick cannot settle a scroll in 1 s (the scroll sum clamps one
   easing step to 0.1 s), so `step` runs frames of at most 0.1 s. A consequence: the frame that a ripple vanishes in is
   held by the unit test of `frame.ts`, not by a picture.
@@ -141,6 +160,10 @@ the plan it belongs to each have a test seen failing first. Look at every pictur
   the look pictures answer for this Mac only, and the page differs by device by choice.
 - **Reload while scrolled** will start the canvas page at the top (or at the address's section). Printing is not tried.
 - The pre-commit hook is the quick check only; `npm run check` is run by hand.
+- **Perf is this Mac's Chrome and GPU, on script time only.** GPU time, and what a phone or a slower machine does,
+  is not measured. The scenes' pace is set by Playwright's wheel calls, so a scroll is one wheel step a frame.
+- **Edge cases with no test:** `requestAdapter()` returning null, a pixel-ratio change or rotation while open,
+  touch, a text selection being dropped across on and off, and printing.
 
 ## How a change lands
 

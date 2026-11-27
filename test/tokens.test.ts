@@ -1,11 +1,11 @@
-// Criterion 12: every text and ground pairing the page uses is at least 7:1, every control edge and focus ring at
-// least 3:1, and stays so under the ripple's brightest highlight. The table below is the page's pairings, said once;
-// a colour the page starts using has to be added here, and the page may not hold a colour literal outside the tokens.
+// Criterion 12: every text and ground pairing the page uses is at least 7:1, and every control edge and focus ring
+// at least 3:1. The table below is the page's pairings, said once; a colour the page starts using has to be added
+// here, and the page may not hold a colour literal outside the tokens. The shader moves pixels and never changes
+// their colour, so what holds for the tokens holds for the page while an effect runs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MOVE_STRENGTH, PRESS_STRENGTH } from '../src/effects/ripples';
-import { contrast, parseHex, type Rgb } from './contrast';
+import { contrast, parseHex } from './contrast';
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -29,19 +29,6 @@ export function colourTokens(css: string): Map<string, string> {
   return out;
 }
 
-/** What the shader adds to every channel on a ring's crest, as a share of full scale. */
-export function brightestHighlight(wgsl: string, press: number, move: number): number {
-  const m = /const\s+SHINE\s*=\s*([\d.]+)\s*;/.exec(wgsl);
-  if (!m?.[1]) throw new Error('SHINE not found in page.wgsl');
-  // A press and a move ripple at one spot: the strongest crest the shader's own rules give two rings. More rings
-  // crossing at once (up to eight) can briefly exceed it, so this is the brightest ordinary case, not a ceiling.
-  return Number(m[1]) * (press + move);
-}
-
-export function brighten(colour: Rgb, share: number): Rgb {
-  return colour.map((c) => Math.min(255, c + share * 255)) as unknown as Rgb;
-}
-
 /** A colour written out in a file other than the tokens: hex, a colour function or a named colour. */
 export function colourLiterals(source: string): string[] {
   const named =
@@ -54,8 +41,6 @@ export function colourLiterals(source: string): string[] {
 }
 
 const tokens = colourTokens(read('src/styles/tokens.css'));
-const wgsl = read('src/effects/page.wgsl');
-const HIGHLIGHT = brightestHighlight(wgsl, PRESS_STRENGTH, MOVE_STRENGTH);
 
 function tok(name: string): string {
   const v = tokens.get(name);
@@ -95,13 +80,6 @@ describe('the helpers, on fixtures', () => {
       ['b', '#112233'],
     ]);
   });
-  it('takes SHINE from the shader and scales it by both strengths', () => {
-    expect(brightestHighlight('const SHINE = 0.07;', 1, 0.45)).toBeCloseTo(0.1015, 6);
-  });
-  it('adds the highlight to each channel and clamps', () => {
-    expect(brighten(parseHex('#000000'), 0.1)).toEqual([25.5, 25.5, 25.5]);
-    expect(brighten(parseHex('#f0f0f0'), 0.1)).toEqual([255, 255, 255]);
-  });
   it('finds hex, colour functions and named colours, and not selectors or custom-property names', () => {
     expect(colourLiterals('a { color: #fff; background: rgb(0 0 0); border-color: Red; }')).toEqual([
       '#fff',
@@ -118,10 +96,6 @@ describe('the tokens', () => {
   it('read the colours the table names', () => {
     for (const p of PAIRINGS) expect([tok(p.fg), tok(p.bg)]).toHaveLength(2);
   });
-  it('the highlight is the one the shader gives a press and a move ripple', () => {
-    expect(HIGHLIGHT).toBeGreaterThan(0.1);
-    expect(HIGHLIGHT).toBeLessThan(0.11);
-  });
   it('no colour is a token that no pairing and no stylesheet uses', () => {
     const site = read('src/styles/site.css');
     const named = new Set(PAIRINGS.flatMap((p) => [p.fg, p.bg]));
@@ -130,18 +104,12 @@ describe('the tokens', () => {
     }
   });
 
-  describe.each([
-    ['at rest', 0],
-    ["under the ripple's brightest highlight", HIGHLIGHT],
-  ])('%s', (_label, share) => {
-    it.each(PAIRINGS.map((p) => [`${p.what} (${p.fg} on ${p.bg}, at least ${p.min}:1)`, p] as const))(
-      '%s',
-      (_name, p) => {
-        const ratio = contrast(brighten(parseHex(tok(p.fg)), share), brighten(parseHex(tok(p.bg)), share));
-        expect(ratio).toBeGreaterThanOrEqual(p.min);
-      },
-    );
-  });
+  it.each(PAIRINGS.map((p) => [`${p.what} (${p.fg} on ${p.bg}, at least ${p.min}:1)`, p] as const))(
+    '%s',
+    (_name, p) => {
+      expect(contrast(parseHex(tok(p.fg)), parseHex(tok(p.bg)))).toBeGreaterThanOrEqual(p.min);
+    },
+  );
 });
 
 describe('no colour literal outside the tokens', () => {

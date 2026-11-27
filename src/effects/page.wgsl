@@ -1,6 +1,6 @@
-// The one shader: draws the page's texture over the whole canvas, bending it around ripples and, while the page
-// scrolls, lagging its middle and parting its colours. The numbers are those chosen on the mock, and
-// plans/shader-brochure.md says how each was arrived at.
+// The one shader: draws the page's texture over the whole canvas, pushing it aside along shockwaves and, while
+// the page scrolls, lagging its middle and parting its colours. plans/shader-brochure.md says how each number
+// below was arrived at.
 
 // How long a ripple lives, seconds. Equal to RIPPLE_LIFE in ripples.ts: a test holds them so.
 const LIFE = 2.2;
@@ -11,8 +11,6 @@ const FRONT = 28.0;
 // Most a ring moves a pixel, CSS pixels, at full strength. The page folds over itself where summed strength times
 // PUSH passes 1.36 times FRONT; a press and a move ripple at one spot sum to 1.45, which stays inside that.
 const PUSH = 22.0;
-// How much a ring brightens its crest. Nothing: a ring moves the page's pixels and leaves their colour alone.
-const SHINE = 0.0;
 // How far the middle of the view trails its edges at full scroll, as a share of the view's height. A share and
 // not a length, because a fixed length was lost in a tall window.
 const LAG = 0.04;
@@ -44,7 +42,6 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let px = v.uv * u.res;
   var shift = vec2f(0.0);
-  var shine = 0.0;
   let n = i32(u.count);
   for (var i = 0; i < n; i++) {
     let r = u.ripples[i];
@@ -59,9 +56,8 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
     // shockwave. The curve peaks at one, FRONT away from the front on each side.
     let pulse = (x / FRONT) * exp(0.5 - (x * x) / (2.0 * FRONT * FRONT));
     let fade = pow(1.0 - age / LIFE, 2.0);
-    let wave = pulse * fade * r.w;
-    shift += (d / max(dist, 1.0)) * wave * PUSH * u.scale;
-    shine += wave;
+    // A ring moves the page's pixels and leaves their colour alone.
+    shift += (d / max(dist, 1.0)) * pulse * fade * r.w * PUSH * u.scale;
   }
   // Scrolling: the middle of the view lags its edges, and the colours part along the scroll direction.
   let lag = u.scroll * LAG * u.res.y * sin(3.14159265 * v.uv.y);
@@ -70,5 +66,5 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
   let cr = textureSampleLevel(tex, smp, (at + vec2f(0.0, fringe)) / u.res, 0.0).r;
   let cg = textureSampleLevel(tex, smp, at / u.res, 0.0).g;
   let cb = textureSampleLevel(tex, smp, (at - vec2f(0.0, fringe)) / u.res, 0.0).b;
-  return vec4f(vec3f(cr, cg, cb) + vec3f(shine * SHINE), 1.0);
+  return vec4f(cr, cg, cb, 1.0);
 }

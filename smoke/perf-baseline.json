@@ -1,0 +1,35 @@
+{
+  "writtenOn": "2026-11-27",
+  "scenes": {
+    "scroll": {
+      "frames": 120,
+      "medianMs": 0.3,
+      "p95Ms": 0.4,
+      "uploadsPerFrame": 0.9917,
+      "drawsPerFrame": 1.975,
+      "ripplesAtEnd": 0
+    },
+    "shockwaves": {
+      "frames": 120,
+      "medianMs": 0.1,
+      "p95Ms": 0.2,
+      "uploadsPerFrame": 0,
+      "drawsPerFrame": 1,
+      "ripplesAtEnd": 8
+    },
+    "both": {
+      "frames": 120,
+      "medianMs": 0.3,
+      "p95Ms": 0.4,
+      "uploadsPerFrame": 0.9917,
+      "drawsPerFrame": 1.9917,
+      "ripplesAtEnd": 8
+    }
+  },
+  "download": {
+    "rawBytes": 29892,
+    "gzipBytes": 11544,
+    "budgetRawBytes": 32882,
+    "budgetGzipBytes": 12699
+  }
+}

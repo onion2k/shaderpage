@@ -5,6 +5,7 @@
 // taken here is the same every run.
 import type { heldClock } from './clock';
 import type { FrameResult } from './effects/frame';
+import type { Work } from './timings';
 
 export interface SiteState {
   wrapped: boolean;
@@ -29,6 +30,7 @@ export interface SiteHooks {
   state(): SiteState;
   effects(on: boolean): Promise<void>;
   loseDevice(): void;
+  timings(): Work[];
 }
 
 /**
@@ -59,6 +61,8 @@ export function installTestApi(hooks: SiteHooks): void {
     state: () => hooks.state(),
     effects: (on: boolean) => hooks.effects(on),
     loseDevice: () => hooks.loseDevice(),
+    /** Milliseconds of script in the paint handler and in the loop's tick, the last `TIMINGS_KEPT` of them. */
+    timings: () => hooks.timings(),
   };
   Object.assign(window, { site: api });
 }
