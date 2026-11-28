@@ -26,6 +26,22 @@ export function godrayLight(t: number): LightPoint {
   };
 }
 
+/**
+ * The godray light as drawn: at the pointer while there is one (Chris, 2026-11-28), so moving the mouse moves the
+ * light and swings every shadow, and drifting as `godrayLight` while there is none (keyboard only, or the pointer gone
+ * from the window; a touch leaves the light where the finger last moved). The pointer and the canvas size are in the
+ * same units, device pixels.
+ */
+export function godrayLightAt(
+  t: number,
+  pointer: { x: number; y: number } | null,
+  size: { width: number; height: number },
+): LightPoint {
+  if (!pointer) return godrayLight(t);
+  const share = (v: number, of: number) => Math.min(1, Math.max(0, v / Math.max(1, of)));
+  return { x: share(pointer.x, size.width), y: share(pointer.y, size.height) };
+}
+
 /** The brightest a tube is: its level when it is held lit for a test, and its top while it hums. */
 export const NEON_BRIGHTEST = 1;
 /** Seconds between one tube beginning to come on and the next. */

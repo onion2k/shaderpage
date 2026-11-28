@@ -13,7 +13,7 @@ import { corners, tubeLines, uniformBoxes, type Block, type Line } from './effec
 import { DEFAULT_EFFECT, effectInfo, isEffectId, type EffectId } from './effects/catalog';
 import { parseColour, type Colour } from './effects/colour';
 import { createFrame } from './effects/frame';
-import { godrayLight, neonLevel, NEON_BRIGHTEST, placeTubes, tubesInView } from './effects/light';
+import { godrayLightAt, neonLevel, NEON_BRIGHTEST, placeTubes, tubesInView } from './effects/light';
 import { createRipples } from './effects/ripples';
 import { onSettingChange, startsOn } from './effects/preference';
 import { createScroll } from './effects/scroll';
@@ -206,7 +206,7 @@ function start(): void {
     const colours = current.tints[effectNow];
     const light = heldLight
       ? { x: heldLight.x / Math.max(1, canvas.clientWidth), y: heldLight.y / Math.max(1, canvas.clientHeight) }
-      : godrayLight(clock.now() - drawnSince);
+      : godrayLightAt(clock.now() - drawnSince, pointer, canvas);
     packUniforms(uniforms, {
       width: canvas.width,
       height: canvas.height,

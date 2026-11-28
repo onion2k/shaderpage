@@ -7,6 +7,7 @@ import {
   NEON_FLICKER,
   NEON_STAGGER,
   godrayLight,
+  godrayLightAt,
   neonLevel,
   placeTubes,
   TUBE_OFFSET,
@@ -49,6 +50,32 @@ describe('godrayLight', () => {
 
   it('is defined before time zero too', () => {
     const { x, y } = godrayLight(-30);
+    expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+  });
+});
+
+describe('godrayLightAt', () => {
+  const size = { width: 2560, height: 1600 };
+
+  it('sits at the pointer, as a share of the canvas', () => {
+    expect(godrayLightAt(5, { x: 640, y: 400 }, size)).toEqual({ x: 0.25, y: 0.25 });
+    expect(godrayLightAt(5, { x: 2560, y: 0 }, size)).toEqual({ x: 1, y: 0 });
+  });
+
+  it('does not drift with time while there is a pointer', () => {
+    expect(godrayLightAt(0, { x: 1280, y: 800 }, size)).toEqual(godrayLightAt(40, { x: 1280, y: 800 }, size));
+  });
+
+  it('drifts as before with no pointer (keyboard only, or the pointer gone)', () => {
+    expect(godrayLightAt(12.5, null, size)).toEqual(godrayLight(12.5));
+  });
+
+  it('keeps inside the canvas for a pointer reported past its edge', () => {
+    expect(godrayLightAt(0, { x: -50, y: 2000 }, size)).toEqual({ x: 0, y: 1 });
+  });
+
+  it('is defined for a canvas with no size yet', () => {
+    const { x, y } = godrayLightAt(0, { x: 10, y: 10 }, { width: 0, height: 0 });
     expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
   });
 });
