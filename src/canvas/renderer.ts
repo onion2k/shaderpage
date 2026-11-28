@@ -49,6 +49,11 @@ export interface Renderer {
   simulate(plan: SimPlan): void;
   /** What a test asks of the simulation's state, read back from the GPU; null where the effect has none. */
   read(request: unknown): Promise<unknown>;
+  /**
+   * The Flakes or Amount setting of a simulating effect, for a 1280 by 800 view: the next upload makes that simulation
+   * again at the new count (it starts over, as a resize does). Undefined is today's number.
+   */
+  setAmount(id: EffectId, amount: number | undefined): void;
   /** Draws the texture through the effect's shader with these uniforms. False where there is nothing yet to draw. */
   draw(uniforms: Float32Array): boolean;
   /** The distance field as last made, one byte a texel at half the canvas's size, rows of `width`; for tests. */
@@ -226,6 +231,7 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
     /** The simulation of the effect drawn, if it has one: made when the effect is first drawn, destroyed when it stops. */
     let gpu: SimGpu | undefined;
     let gpuFor: EffectId | undefined;
+    const amounts = new Map<EffectId, number>();
 
     function ensureTexture(width: number, height: number): void {
       if (texture && texture.width === width && texture.height === height) return;
@@ -384,6 +390,7 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
           cssHeight: canvas.clientHeight,
           width,
           height,
+          amount: amounts.get(current),
         });
         if (effectInfo(current).brightens || gpu) write(uniforms);
         if (effectInfo(current).brightens) makeHalo();
@@ -393,6 +400,11 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
           device.queue.submit([encoder.finish()]);
         }
         return true;
+      },
+
+      setAmount(id, amount) {
+        if (amount === undefined) amounts.delete(id);
+        else amounts.set(id, amount);
       },
 
       simulate(plan) {

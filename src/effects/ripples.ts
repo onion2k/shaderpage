@@ -3,7 +3,7 @@
 // its array holds, and a ripple would never go.
 
 export const MAX_RIPPLES = 8;
-/** Seconds a ripple lives. The shader's `LIFE` must equal this: a test holds them so. */
+/** Seconds a ripple lives at rest: the default of the Lasts setting (settings.ts), which the shader is handed as well. */
 export const RIPPLE_LIFE = 2.2;
 export const PRESS_STRENGTH = 1;
 export const MOVE_STRENGTH = 0.45;
@@ -30,7 +30,8 @@ function finite(what: string, value: number): void {
   if (!Number.isFinite(value)) throw new RippleInputError(`${what} must be a finite number, not ${value}`);
 }
 
-export function createRipples() {
+/** `life` says how many seconds a ripple lives, as the Lasts setting has it now. */
+export function createRipples(life: () => number = () => RIPPLE_LIFE) {
   const list: Ripple[] = [];
   let lastMove: { x: number; y: number; at: number } | undefined;
 
@@ -76,7 +77,7 @@ export function createRipples() {
       finite('now', now);
       for (let i = list.length - 1; i >= 0; i--) {
         const ripple = list[i];
-        if (now >= ripple.start + RIPPLE_LIFE) list.splice(i, 1);
+        if (now >= ripple.start + life()) list.splice(i, 1);
       }
     },
 

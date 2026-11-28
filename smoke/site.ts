@@ -16,6 +16,8 @@ export interface SiteState {
   failed: Record<string, string>;
   blocks: number;
   time: number;
+  /** Each effect's settings for the visit, by effect and name. */
+  settings: Record<string, Record<string, number>>;
   webs: {
     kind: 'fan' | 'bridge';
     x: number;
@@ -47,6 +49,7 @@ interface SiteApi {
   step(seconds: number): boolean;
   effects(on: boolean): Promise<void>;
   effect(id: string): Promise<void>;
+  settings(effect: string, values: Record<string, number>): Record<string, number>;
   blocks(): { kind: string; x: number; y: number; width: number; height: number }[];
   light(
     x?: number,
@@ -149,6 +152,21 @@ export async function effects(page: Page, on: boolean): Promise<void> {
 }
 
 /** Chooses an effect as the menu does, waits until it is the one drawn, then settles. */
+/** Sets some of an effect's settings through the function the sliders call (the effect need not be the one drawn). Returns the effect's values as kept. */
+export function setSettings(
+  page: Page,
+  effect: string,
+  values: Record<string, number>,
+): Promise<Record<string, number>> {
+  return page.evaluate(
+    ([id, v]) => {
+      if (!window.site) throw new Error('no window.site');
+      return window.site.settings(id, v);
+    },
+    [effect, values] as const,
+  );
+}
+
 export async function choose(page: Page, id: string): Promise<void> {
   await page.evaluate(async (value) => {
     if (!window.site) throw new Error('no window.site');

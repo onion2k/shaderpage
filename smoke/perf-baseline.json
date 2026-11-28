@@ -27,9 +27,9 @@
     }
   },
   "download": {
-    "rawBytes": 111923,
-    "gzipBytes": 37024,
-    "budgetRawBytes": 123116,
-    "budgetGzipBytes": 40727
+    "rawBytes": 130710,
+    "gzipBytes": 43251,
+    "budgetRawBytes": 143781,
+    "budgetGzipBytes": 47577
   }
 }

@@ -26,6 +26,7 @@ import {
   streamsFor,
   waterGrid,
 } from '../src/effects/water';
+import { SETTINGS } from '../src/effects/settings';
 import { structLayout } from './wgsl-layout';
 
 const none: never[] = [];
@@ -64,6 +65,47 @@ describe('waterGrid', () => {
     expect(waterGrid(1281, 801, 8192)).toEqual({ width: 641, height: 401 });
     expect(waterGrid(20000, 800, 4096)).toEqual({ width: 4096, height: 400 });
     expect(waterGrid(0, 0, 8192)).toEqual({ width: 1, height: 1 });
+  });
+});
+
+describe('poolFor with the Amount setting (criterion 4)', () => {
+  it('scales the setting, which is for a 1280 by 800 view, by area, within the caps', () => {
+    expect(poolFor(1280, 800, 32000)).toBe(32000);
+    expect(poolFor(640, 800, 32000)).toBe(16000);
+    expect(poolFor(2560, 1600, 32000)).toBe(POOL_MAX);
+    expect(poolFor(100, 100, 1500)).toBe(POOL_MIN);
+    expect(poolFor(1280, 800)).toBe(poolFor(1280, 800, POOL));
+  });
+  it('is reachable to the caps by the setting', () => {
+    const amount = SETTINGS.water.find((s) => s.name === 'amount');
+    expect([amount?.min, amount?.max]).toEqual([POOL_MIN, POOL_MAX]);
+  });
+});
+
+describe('the Flow and Thickness settings', () => {
+  it('ride in the plan, at today’s numbers where none are given', () => {
+    const water = createWater();
+    water.reset(0, 0);
+    expect(water.plan(0, { x: 0, y: 0 }, 1280, 10, undefined, { flow: 1.5, thickness: 0.1 })).toMatchObject({
+      flow: 1.5,
+      thickness: 0.1,
+    });
+    expect(water.plan(0.1, { x: 0, y: 0 }, 1280, 10)).toMatchObject({ flow: 1, thickness: VISCOSITY });
+  });
+  it('is written as gravity (flow times GRAVITY) and viscosity, to the slot', () => {
+    const view = new DataView(new ArrayBuffer(SIM_BYTES));
+    packSim(view, 0, {
+      width: 1,
+      height: 1,
+      count: 1,
+      frame: 0,
+      shift: { x: 0, y: 0 },
+      pour: false,
+      gravity: GRAVITY * 1.5,
+      visc: 0.2,
+    });
+    expect(view.getFloat32(SIM_OFFSETS.gravity, true)).toBe(GRAVITY * 1.5);
+    expect(view.getFloat32(SIM_OFFSETS.visc, true)).toBeCloseTo(0.2, 6);
   });
 });
 
@@ -257,7 +299,16 @@ describe('the shader and the script agree (criterion 13: each compute pass’s s
 
   it('packs a substep where the struct says, with the numbers the liquid was tuned with', () => {
     const view = new DataView(new ArrayBuffer(SIM_BYTES));
-    packSim(view, 0, { width: 640, height: 400, count: 5150, frame: 123, shift: { x: 0, y: -7 }, pour: true });
+    packSim(view, 0, {
+      width: 640,
+      height: 400,
+      count: 5150,
+      frame: 123,
+      shift: { x: 0, y: -7 },
+      pour: true,
+      gravity: GRAVITY,
+      visc: VISCOSITY,
+    });
     expect(view.getUint32(layout.fields.grid.offset, true)).toBe(640);
     expect(view.getUint32(layout.fields.grid.offset + 4, true)).toBe(400);
     expect(view.getUint32(layout.fields.count.offset, true)).toBe(5150);

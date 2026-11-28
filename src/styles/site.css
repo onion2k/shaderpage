@@ -402,6 +402,77 @@ footer li a {
   font-size: var(--small-size);
 }
 
+/* The chosen effect's settings, under the radios, in the same panel: a heading, then a range for each setting with its
+   value in words beside its label, and Reset. Every row is as tall as a target; nothing here takes room outside the panel. */
+.settings {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: var(--rule) solid var(--edge);
+}
+
+.settings-title {
+  margin: 0;
+  font-weight: var(--heading-weight);
+}
+
+.setting {
+  padding: 0.25rem 0;
+}
+
+.setting-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
+.setting-head label {
+  flex: 1 1 auto;
+}
+
+.setting output {
+  color: var(--muted);
+  font-size: var(--small-size);
+}
+
+.setting input[type='range'] {
+  display: block;
+  width: 100%;
+  height: var(--target);
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.setting-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small-size);
+}
+
+.settings button {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+/* Where the view is wide, the settings stand beside the radios rather than under them, so that at a desk's size the
+   whole panel shows at once and nothing is found only by scrolling it. */
+@media (min-width: 48rem) {
+  .panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 1.5rem;
+    width: min(44rem, 100%);
+  }
+
+  .settings {
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 1.5rem;
+    border-top: 0;
+    border-left: var(--rule) solid var(--edge);
+  }
+}
+
 /*
  * Only once the script has moved the page into a full-screen canvas (src/canvas/wrap.ts). The canvas lays its child
  * out shrink-to-fit, so the child, the one drawable scroll container, is given the whole view; the page then scrolls

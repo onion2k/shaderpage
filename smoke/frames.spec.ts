@@ -106,3 +106,53 @@ for (const { id, label } of EFFECTS) {
     });
   });
 }
+
+// plans/effect-settings.md, criterion 8: the highest counts the sliders allow, at this size. At 2560 by 1600 the view is
+// four times the reference view, so the default count is already at its cap here (6,000 flakes, 64,000 particles) and this
+// asks for the cap by the setting; it holds that the count really is the cap, and then the same budget as above. A
+// second window of figures is taken with every setting of the effect at its highest.
+import { SETTINGS } from '../src/effects/settings';
+
+for (const [id, count, total] of [
+  ['snow', 'flakes', 6000],
+  ['water', 'amount', 64000],
+] as const) {
+  for (const every of [false, true]) {
+    test.describe(`${id} at its highest ${every ? 'settings' : 'count'}`, () => {
+      test(`${FRAMES} frames still and scrolling, inside the budget`, async ({ page }) => {
+        await open(page, { live: true });
+        const values = every
+          ? Object.fromEntries(SETTINGS[id].map((s) => [s.name, s.max]))
+          : { [count]: SETTINGS[id].find((s) => s.name === count)?.max ?? 0 };
+        const setUp = await page.evaluate(
+          async ([effect, v]) => {
+            if (!window.site) throw new Error('no window.site');
+            window.site.settings(effect, v);
+            const t0 = performance.now();
+            await window.site.effect(effect);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            return performance.now() - t0;
+          },
+          [id, values] as const,
+        );
+        expect((await page.evaluate(() => window.site?.state().failed)) ?? {}).toEqual({});
+        await page.waitForTimeout(500);
+        const read = await page.evaluate(async (effect) => {
+          const r = effect === 'snow' ? await window.site?.snow([]) : await window.site?.water([]);
+          return r?.total ?? null;
+        }, id);
+        expect(read, `${id}'s count at 2560 by 1600`).toBe(total);
+        const still = await best(page, false);
+        const scrolled = await best(page, true);
+        console.log(
+          `frames ${JSON.stringify({ id, every, total, setUpMs: round(setUp), still, scrolling: scrolled })}`,
+        );
+        expect(setUp, `set-up of ${id}, ms`).toBeLessThan(BUDGET.setUp);
+        expect(still.median, `${id} still: median gap`).toBeLessThanOrEqual(BUDGET.medianGap);
+        expect(still.p95, `${id} still: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
+        expect(scrolled.median, `${id} scrolling: median gap`).toBeLessThanOrEqual(BUDGET.medianGap);
+        expect(scrolled.p95, `${id} scrolling: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
+      });
+    });
+  }
+}

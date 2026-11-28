@@ -97,10 +97,11 @@ function crosses(web: Web, a: Point, b: Point): boolean {
   return false;
 }
 
-export function createWebs() {
+/** `regrow` says how many seconds a torn web takes to be whole again, as the Grows back after setting has it now. */
+export function createWebs(regrow: () => number = () => REGROW_AFTER) {
   let webs: Web[] = [];
 
-  const tornNow = (w: Web, now: number) => w.tornAt !== null && now - w.tornAt + EPSILON < REGROW_AFTER;
+  const tornNow = (w: Web, now: number) => w.tornAt !== null && now - w.tornAt + EPSILON < regrow();
 
   function stateOf(w: Web, id: number, now: number): WebState {
     const base = {
@@ -122,7 +123,7 @@ export function createWebs() {
       const progress = (age - EPSILON) / TEAR_FADE;
       return { ...base, torn: true, alpha: 1 - progress, sag: progress * progress, reach: 1 };
     }
-    const growFrom = REGROW_AFTER - GROW_FOR;
+    const growFrom = regrow() - GROW_FOR;
     if (age < growFrom) return { ...base, torn: true, alpha: 0, sag: 1, reach: 1 };
     const g = Math.min(1, Math.max(0, (age - EPSILON - growFrom) / GROW_FOR));
     return { ...base, torn: true, alpha: g, sag: 0, reach: 1 - (1 - g) * (1 - g) };

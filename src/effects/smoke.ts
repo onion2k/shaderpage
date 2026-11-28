@@ -16,6 +16,8 @@ export const MAX_STIR = 64;
 export const MAX_GUSTS = 16;
 /** The pointer's fastest stir, cells a second. */
 export const STIR_SPEED_MAX = 150;
+/** How hard the fuel burns at rest, 0..1.3: the setting's default (settings.ts), and what the test API's held light overrides with 1. */
+export const FIRE_POWER = 0.85;
 /** A press's gust, and the weaker one the test API holds, which blows every step. */
 export const GUST_POWER = 1;
 export const HELD_POWER = 0.12;
@@ -71,8 +73,10 @@ export interface SmokePlan {
   /** Cells to move the fluid by before the steps. */
   shift: Point;
   fuel: FuelBox[];
-  /** How hard the fuel burns, 0..1. */
+  /** How hard the fuel burns, 0..1.3. */
   power: number;
+  /** The Rise setting: what the lift from heat is scaled by. */
+  rise: number;
   stir: Stir[];
   gusts: Gust[];
   /** Where the test API holds a gust, in cells; blown every step. */
@@ -89,7 +93,7 @@ export interface Smoke {
   press(at: Point): void;
   /** The test API's hold: a gust that blows every step, or null to let go. */
   hold(at: Point | null): void;
-  plan(now: number, scroll: Point, fuel: readonly FuelBox[], power: number, limit: number): SmokePlan;
+  plan(now: number, scroll: Point, fuel: readonly FuelBox[], power: number, limit: number, rise?: number): SmokePlan;
 }
 
 export function createSmoke(): Smoke {
@@ -141,7 +145,7 @@ export function createSmoke(): Smoke {
     hold(at) {
       held = at ? { x: at.x / SMOKE_CELL, y: at.y / SMOKE_CELL } : null;
     },
-    plan(now, at, fuel, power, limit) {
+    plan(now, at, fuel, power, limit, rise = 1) {
       const n = counter.advance(now, limit);
       const shift = scroll.move(at.x, at.y);
       const plan: SmokePlan = {
@@ -151,6 +155,7 @@ export function createSmoke(): Smoke {
         shift,
         fuel: fuel.slice(0, MAX_FUEL),
         power,
+        rise,
         stir: stirs.slice(),
         gusts: gusts.slice(),
         held,
@@ -167,7 +172,7 @@ export function createSmoke(): Smoke {
 }
 
 /** Bytes of one `Sim` slot (smoke-step.wgsl's struct), and where each field sits. A test holds them to WGSL's own. */
-export const SIM_BYTES = 48;
+export const SIM_BYTES = 56;
 export const SIM_OFFSETS = {
   grid: 0,
   step: 8,
@@ -178,6 +183,7 @@ export const SIM_OFFSETS = {
   held: 32,
   dt: 40,
   fire: 44,
+  rise: 48,
 } as const;
 
 export interface SimValues {
@@ -187,6 +193,7 @@ export interface SimValues {
   fuels: number;
   /** How hard the fuel burns, 0..1. */
   power: number;
+  rise: number;
   shift: Point;
   stirs: number;
   gusts: number;
@@ -206,4 +213,5 @@ export function packSim(view: DataView, at: number, v: SimValues): void {
   view.setFloat32(at + SIM_OFFSETS.held + 4, v.held ? v.held.y : -1, true);
   view.setFloat32(at + SIM_OFFSETS.dt, SMOKE_STEP, true);
   view.setFloat32(at + SIM_OFFSETS.fire, v.power, true);
+  view.setFloat32(at + SIM_OFFSETS.rise, v.rise, true);
 }

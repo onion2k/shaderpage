@@ -26,8 +26,10 @@ export const POOL_MIN = 1500;
 export const POOL_MAX = 64000;
 
 /** The pool for a view: 16,000 at 1280 by 800, in proportion to the area, so that a narrow view is not flooded. */
-export function poolFor(cssWidth: number, cssHeight: number): number {
-  const n = Math.round((POOL * Math.max(0, cssWidth) * Math.max(0, cssHeight)) / (POOL_VIEW.width * POOL_VIEW.height));
+export function poolFor(cssWidth: number, cssHeight: number, amount: number = POOL): number {
+  const n = Math.round(
+    (amount * Math.max(0, cssWidth) * Math.max(0, cssHeight)) / (POOL_VIEW.width * POOL_VIEW.height),
+  );
   return Math.min(POOL_MAX, Math.max(POOL_MIN, n));
 }
 /** Seconds over which the pool is first poured. */
@@ -123,13 +125,22 @@ export interface WaterPlan {
   streams: Inlet[];
   /** Where the pointer is held down, in view pixels, or null. */
   pour: Point | null;
+  /** The Flow setting (what gravity is scaled by) and the Thickness setting (the viscosity). */
+  flow: number;
+  thickness: number;
+}
+
+/** What the Flow and Thickness settings are, handed in each frame. */
+export interface WaterLook {
+  flow: number;
+  thickness: number;
 }
 
 export interface Water {
   reset(x: number, y: number): void;
   /** The pointer is held down here, or let go (null). */
   pour(at: Point | null): void;
-  plan(now: number, scroll: Point, viewWidth: number, limit: number, place?: StreamPlace): WaterPlan;
+  plan(now: number, scroll: Point, viewWidth: number, limit: number, place?: StreamPlace, look?: WaterLook): WaterPlan;
 }
 
 export function createWater(): Water {
@@ -147,7 +158,7 @@ export function createWater(): Water {
     pour(at) {
       pouring = at ? { x: at.x, y: at.y } : null;
     },
-    plan(now, at, viewWidth, limit, place) {
+    plan(now, at, viewWidth, limit, place, look = { flow: 1, thickness: VISCOSITY }) {
       const n = counter.advance(now, limit);
       const shift = scroll.move(at.x, at.y);
       const plan: WaterPlan = {
@@ -157,6 +168,8 @@ export function createWater(): Water {
         shift,
         streams: place ? streamsFor(viewWidth, place) : streams(viewWidth),
         pour: pouring ? { ...pouring } : null,
+        flow: look.flow,
+        thickness: look.thickness,
       };
       taken += n;
       return plan;
@@ -188,6 +201,10 @@ export interface SimValues {
   /** Cells the water moves by this substep (the page's move), nonzero only for the shifting pass. */
   shift: Point;
   pour: boolean;
+  /** CSS pixels a second squared, as written: GRAVITY times the Flow setting. */
+  gravity: number;
+  /** The Thickness setting. */
+  visc: number;
 }
 
 export function packSim(view: DataView, at: number, v: SimValues): void {
@@ -196,10 +213,10 @@ export function packSim(view: DataView, at: number, v: SimValues): void {
   view.setUint32(at + SIM_OFFSETS.count, v.count, true);
   view.setUint32(at + SIM_OFFSETS.frame, v.frame >>> 0, true);
   view.setFloat32(at + SIM_OFFSETS.dt, STEP / SUBSTEPS, true);
-  view.setFloat32(at + SIM_OFFSETS.gravity, GRAVITY, true);
+  view.setFloat32(at + SIM_OFFSETS.gravity, v.gravity, true);
   view.setFloat32(at + SIM_OFFSETS.stiffness, STIFFNESS, true);
   view.setFloat32(at + SIM_OFFSETS.rest, REST, true);
-  view.setFloat32(at + SIM_OFFSETS.visc, VISCOSITY, true);
+  view.setFloat32(at + SIM_OFFSETS.visc, v.visc, true);
   view.setUint32(at + SIM_OFFSETS.pour, v.pour ? 1 : 0, true);
   view.setFloat32(at + SIM_OFFSETS.shift, v.shift.x * CELL, true);
   view.setFloat32(at + SIM_OFFSETS.shift + 4, v.shift.y * CELL, true);

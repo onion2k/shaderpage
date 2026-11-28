@@ -77,6 +77,7 @@ export const snowKit: SimKit = {
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
       ],
     });
     try {
@@ -138,6 +139,9 @@ export const snowKit: SimKit = {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     const extent = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // The Size and Glints settings the flakes are drawn with (snow-flakes.wgsl's `look`), as the last plan had them.
+    const look = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(look, 0, new Float32Array([1, 1, 0, 0]));
 
     let key = '';
     let css = { width: 0, height: 0 };
@@ -160,7 +164,7 @@ export const snowKit: SimKit = {
     function build(view: ViewSize): void {
       release();
       css = { width: view.cssWidth, height: view.cssHeight };
-      count = flakesFor(view.cssWidth, view.cssHeight);
+      count = flakesFor(view.cssWidth, view.cssHeight, view.amount);
       const grid = snowGrid(view.cssWidth, view.cssHeight, env.maxSide);
       solid = createSolid(device, env.solid, SNOW_CELL, grid.width, grid.height);
       parts = device.createBuffer({
@@ -188,6 +192,7 @@ export const snowKit: SimKit = {
         entries: [
           { binding: 0, resource: { buffer: parts } },
           { binding: 1, resource: { buffer: extent } },
+          { binding: 2, resource: { buffer: look } },
         ],
       });
       draw = device.createBindGroup({
@@ -198,6 +203,7 @@ export const snowKit: SimKit = {
 
     function runPlan(plan: SnowPlan): void {
       if (!step || count === 0) return;
+      device.queue.writeBuffer(look, 0, new Float32Array([plan.size, plan.glints, 0, 0]));
       const moves = plan.shift.x !== 0 || plan.shift.y !== 0;
       const items = plan.steps + (moves ? 1 : 0);
       if (items === 0) return;
@@ -233,6 +239,8 @@ export const snowKit: SimKit = {
             brushes: !isShift && at === (moves ? 1 : 0) ? Math.min(plan.brush.length, MAX_BRUSH) : 0,
             radius: plan.radius,
             gust: plan.gust,
+            size: plan.size,
+            wind: plan.wind,
             pointer: plan.pointer,
           });
         }
@@ -256,7 +264,7 @@ export const snowKit: SimKit = {
       },
 
       fit(view: ViewSize) {
-        const next = `${view.cssWidth}x${view.cssHeight}x${view.width}x${view.height}`;
+        const next = `${view.cssWidth}x${view.cssHeight}x${view.width}x${view.height}x${view.amount ?? ''}`;
         if (next !== key) {
           key = next;
           build(view);
@@ -335,6 +343,7 @@ export const snowKit: SimKit = {
         sim.destroy();
         brush.destroy();
         extent.destroy();
+        look.destroy();
       },
     };
   },

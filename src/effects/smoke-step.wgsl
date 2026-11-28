@@ -17,7 +17,8 @@ struct Sim {
   gusts: u32,      // gusts to blow, this step
   held: vec2f,     // where a gust is held and blown every step; negative for none
   dt: f32,         // seconds
-  fire: f32,       // how hard the fuel burns, 0..1
+  fire: f32,       // how hard the fuel burns, 0..1.3
+  rise: f32,       // the Rise setting: scales the lift from heat (1 at the default)
 };
 @group(0) @binding(0) var<uniform> sim: Sim;
 @group(0) @binding(1) var src_a: texture_2d<f32>;
@@ -144,7 +145,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
   }
 
   // Heat lifts, and so does a little of the smoke; heat that cools leaves smoke behind.
-  s.y -= sim.dt * (BUOYANCY * s.w + SMOKE_LIFT * s.z);
+  s.y -= sim.dt * (BUOYANCY * sim.rise * s.w + SMOKE_LIFT * s.z);
   s.z = min(s.z + sim.dt * SOOT * s.w, 1.5);
 
   for (var k = 0u; k < sim.stirs; k++) {

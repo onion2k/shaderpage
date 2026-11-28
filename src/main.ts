@@ -10,11 +10,20 @@ import { createRenderer, type Renderer } from './canvas/renderer';
 import { unwrap, wrap, type Wrapped } from './canvas/wrap';
 import { heldClock, realClock } from './clock';
 import { corners, tubeLines, uniformBoxes, type Block, type Line } from './effects/boxes';
-import { DEFAULT_EFFECT, effectInfo, isEffectId, type EffectId } from './effects/catalog';
+import { DEFAULT_EFFECT, EFFECTS, effectInfo, isEffectId, type EffectId } from './effects/catalog';
 import { parseColour, type Colour } from './effects/colour';
 import { createFrame } from './effects/frame';
 import { godrayLightAt, neonLevel, NEON_BRIGHTEST, placeTubes, tubesInView } from './effects/light';
 import { createRipples } from './effects/ripples';
+import {
+  clampSetting,
+  defaultsFor,
+  findSetting,
+  paramsFor,
+  PARAM_FLOATS,
+  SETTINGS,
+  type SettingValues,
+} from './effects/settings';
 import { onSettingChange, startsOn } from './effects/preference';
 import { createScroll } from './effects/scroll';
 import { createSmoke, fuelCells } from './effects/smoke';
@@ -99,9 +108,12 @@ function start(): void {
   const testMode = params.has('test');
   const held = testMode && params.get('test') !== 'live' ? heldClock() : undefined;
   const clock = held ?? realClock();
-  const ripples = createRipples();
+  /** Each effect's settings for the visit: the defaults until the visitor moves one. Nothing is saved. */
+  const settings = Object.fromEntries(EFFECTS.map((e) => [e.id, defaultsFor(e.id)])) as Record<EffectId, SettingValues>;
+  const shaderParams = new Float32Array(PARAM_FLOATS);
+  const ripples = createRipples(() => clampSetting('ripples', 'life', settings.ripples.life));
   const scroll = createScroll();
-  const webs = createWebs();
+  const webs = createWebs(() => settings.cobwebs.regrow);
   const snow = createSnow();
   const smoke = createSmoke();
   const water = createWater();
@@ -118,7 +130,14 @@ function start(): void {
   const uniforms = new Float32Array(UNIFORM_FLOATS);
   const timings = createTimings();
 
-  const menu = createMenu((id) => void choose(id));
+  const menu = createMenu((id) => void choose(id), {
+    values: (id) => settings[id],
+    set: (id, name, value) => setSetting(id, name, value),
+    reset: (id) => {
+      for (const s of SETTINGS[id]) setSetting(id, s.name, s.default);
+      menu?.refresh(id);
+    },
+  });
   menu?.choose(DEFAULT_EFFECT);
   // `?test&break=snow` makes that effect's shader text invalid, so that a failed build can be seen in the menu.
   const broken = testMode ? params.get('break') : null;
@@ -144,8 +163,6 @@ function start(): void {
   let textureScroll = { x: 0, y: 0 };
   /** The most simulation steps one real frame takes; a held clock takes them all, so that a stepped test is exact. */
   const LIVE_STEPS = 4;
-  /** How hard the fuel lines burn: the full power is held for the test of the brightest the fire gets. */
-  const FIRE_POWER = 0.85;
 
   // What the visitor and the system want, which the page catches up with: `wanted` is the state the control shows,
   // and `session` is what stands. `chosen` is set by the visitor's own press, and from then on the system's
@@ -187,7 +204,7 @@ function start(): void {
       y1: line.y1,
       x2: line.x2,
       y2: line.y2,
-      level: heldLight ? NEON_BRIGHTEST : neonLevel(index, since),
+      level: heldLight ? NEON_BRIGHTEST : neonLevel(index, since, settings.neon.flicker),
       cool,
     }));
   }
@@ -222,6 +239,7 @@ function start(): void {
       tint2: colours?.tint2,
       light,
       boxes: uniformBoxes(current.blocks, container.scrollTop),
+      params: paramsFor(effectNow, settings[effectNow], shaderParams),
       tubes: effectNow === 'neon' ? tubesNow(current) : [],
       webs:
         effectNow === 'cobwebs'
@@ -243,22 +261,55 @@ function start(): void {
   function simulate(current: Session): void {
     const limit = held ? 1_000_000 : LIVE_STEPS;
     const effectNow = current.renderer.effect;
-    if (effectNow === 'snow') current.renderer.simulate(snow.plan(clock.now(), textureScroll, limit));
+    if (effectNow === 'snow') current.renderer.simulate(snow.plan(clock.now(), textureScroll, limit, snowLook()));
     if (effectNow === 'water') {
       const { canvas, container } = current.wrapped;
       current.renderer.simulate(
-        water.plan(clock.now(), textureScroll, canvas.clientWidth, limit, {
-          viewHeight: canvas.clientHeight,
-          scrollTop: container.scrollTop,
-          blocks: current.blocks,
-        }),
+        water.plan(
+          clock.now(),
+          textureScroll,
+          canvas.clientWidth,
+          limit,
+          {
+            viewHeight: canvas.clientHeight,
+            scrollTop: container.scrollTop,
+            blocks: current.blocks,
+          },
+          waterLook(),
+        ),
       );
     }
     if (effectNow === 'smoke') {
       // The flames burn at the fuel lines in view, at full strength when the test API holds the light at its brightest.
       const fuel = fuelCells(current.blocks, textureScroll.y, current.wrapped.canvas.clientHeight);
-      current.renderer.simulate(smoke.plan(clock.now(), textureScroll, fuel, heldLight ? 1 : FIRE_POWER, limit));
+      current.renderer.simulate(
+        smoke.plan(clock.now(), textureScroll, fuel, heldLight ? 1 : settings.smoke.fire, limit, settings.smoke.rise),
+      );
     }
+  }
+
+  /**
+   * Keeps one setting's value (held to its range), whether effects are on or off. It is the one function the sliders
+   * and the test API call. A count is handed to the renderer, which makes the simulation again at the next upload; a
+   * paint is asked for so that what the new value draws is drawn even by an effect that is not ambient.
+   */
+  function setSetting(id: EffectId, name: string, value: number): number {
+    const s = findSetting(id, name);
+    if (!s) throw new Error(`${id} has no setting named ${name}`);
+    const kept = clampSetting(id, name, value);
+    settings[id][name] = kept;
+    if (s.rebuild && session) applyAmounts(session.renderer);
+    session?.wrapped.canvas.requestPaint();
+    return kept;
+  }
+
+  /** The values of the drawn effects' settings that the simulations are handed each frame. */
+  const snowLook = () => ({ size: settings.snow.size, wind: settings.snow.wind, glints: settings.snow.glints });
+  const waterLook = () => ({ flow: settings.water.flow, thickness: settings.water.thickness });
+  /** The counts, which make the simulation again where they change: handed to the renderer, which applies them at the next upload. */
+  function applyAmounts(renderer: Renderer): void {
+    renderer.setAmount('snow', settings.snow.flakes);
+    renderer.setAmount('water', settings.water.amount);
   }
 
   function render(current: Session): void {
@@ -380,6 +431,7 @@ function start(): void {
       tints: readTints(),
     };
     session = current;
+    applyAmounts(renderer);
     const remeasure = () => {
       current.blocks = measureBlocks(container);
       current.lines = placeTubes(tubeLines(current.blocks, 0, Infinity), current.blocks);
@@ -588,6 +640,7 @@ function start(): void {
       failed: Object.fromEntries(failed),
       blocks: session ? session.blocks.length : 0,
       time: clock.now(),
+      settings: Object.fromEntries(EFFECTS.map((e) => [e.id, { ...settings[e.id] }])) as SiteState['settings'],
       webs: webs.list(clock.now()).map((w) => ({
         kind: w.kind,
         x: w.x,
@@ -602,6 +655,11 @@ function start(): void {
     }),
     effects: (on) => request(on),
     effect: (id) => choose(id),
+    settings: (id, values) => {
+      for (const [name, value] of Object.entries(values)) setSetting(id, name, value);
+      menu?.refresh(id);
+      return { ...settings[id] };
+    },
     blocks: () => (session ? session.blocks : []),
     light: (point) => {
       heldLight = point;

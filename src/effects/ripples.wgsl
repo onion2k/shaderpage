@@ -3,9 +3,9 @@
 // arrived at. Joined after common.wgsl, which holds the uniforms, the bindings and the vertex shader. The page is
 // drawn with its own ground here, so the texture is opaque and the ground helpers are not used.
 
-// How long a ripple lives, seconds. Equal to RIPPLE_LIFE in ripples.ts: a test holds them so.
-const LIFE = 2.2;
-// How fast a ring's front spreads, CSS pixels per second.
+// The settings (src/effects/settings.ts) are in u.params[0]: x scales PUSH, y scales SPEED, z is how long a ripple lives,
+// seconds (the script expires a ripple by the same number), and w scales LAG and FRINGE.
+// How fast a ring's front spreads, CSS pixels per second, at the setting's x1.
 const SPEED = 700.0;
 // Half the width of the front, CSS pixels: the push is strongest this far either side of it.
 const FRONT = 28.0;
@@ -22,25 +22,26 @@ const FRINGE = 8.0;
   let px = v.uv * u.res;
   var shift = vec2f(0.0);
   let n = i32(u.count);
+  let life = u.params[0].z;
   for (var i = 0; i < n; i++) {
     let r = u.ripples[i];
     let age = u.time - r.z;
-    if (age < 0.0 || age > LIFE) { continue; }
+    if (age < 0.0 || age > life) { continue; }
     let d = px - r.xy * u.res;
     let dist = length(d);
     // Distance from the ring's front, in CSS pixels, so it looks the same on any screen.
-    let x = (dist - age * SPEED * u.scale) / u.scale;
+    let x = (dist - age * SPEED * u.params[0].y * u.scale) / u.scale;
     // One sharp front, not a train of waves: pixels just outside it are drawn from further out and those just
     // inside from further in, so the page is squeezed along the front and stretched either side, as through a
     // shockwave. The curve peaks at one, FRONT away from the front on each side.
     let pulse = (x / FRONT) * exp(0.5 - (x * x) / (2.0 * FRONT * FRONT));
-    let fade = pow(1.0 - age / LIFE, 2.0);
+    let fade = pow(1.0 - age / life, 2.0);
     // A ring moves the page's pixels and leaves their colour alone.
-    shift += (d / max(dist, 1.0)) * pulse * fade * r.w * PUSH * u.scale;
+    shift += (d / max(dist, 1.0)) * pulse * fade * r.w * PUSH * u.params[0].x * u.scale;
   }
   // Scrolling: the middle of the view lags its edges, and the colours part along the scroll direction.
-  let lag = u.scroll * LAG * u.res.y * sin(3.14159265 * v.uv.y);
-  let fringe = u.scroll * FRINGE * u.scale;
+  let lag = u.scroll * LAG * u.params[0].w * u.res.y * sin(3.14159265 * v.uv.y);
+  let fringe = u.scroll * FRINGE * u.params[0].w * u.scale;
   let at = px + shift + vec2f(0.0, lag);
   let cr = textureSampleLevel(tex, smp, (at + vec2f(0.0, fringe)) / u.res, 0.0).r;
   let cg = textureSampleLevel(tex, smp, at / u.res, 0.0).g;

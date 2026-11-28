@@ -15,7 +15,7 @@ export const SNOW_CELL = 1;
 /** One simulation step, seconds. */
 export const SNOW_STEP = 1 / 60;
 
-/** The flakes a 1280 by 800 view holds, and the least and most any view does. */
+/** The flakes a 1280 by 800 view holds (the Flakes setting's default), and the least and most any view does. */
 export const FLAKES = 1500;
 export const FLAKES_VIEW = { width: 1280, height: 800 } as const;
 export const FLAKES_MIN = 300;
@@ -75,9 +75,9 @@ export const SWIRL_WAVES = [
 ] as const;
 
 /** The flakes for a view in CSS pixels, in proportion to its area as water's pool is, and held between two limits. */
-export function flakesFor(cssWidth: number, cssHeight: number): number {
+export function flakesFor(cssWidth: number, cssHeight: number, amount: number = FLAKES): number {
   const n = Math.round(
-    (FLAKES * Math.max(0, cssWidth) * Math.max(0, cssHeight)) / (FLAKES_VIEW.width * FLAKES_VIEW.height),
+    (amount * Math.max(0, cssWidth) * Math.max(0, cssHeight)) / (FLAKES_VIEW.width * FLAKES_VIEW.height),
   );
   return Math.min(FLAKES_MAX, Math.max(FLAKES_MIN, n));
 }
@@ -142,9 +142,9 @@ export function breezeAt(t: number): Point {
  * The wind at a place (CSS pixels of the view) and a time (seconds on the snow's clock), CSS px a second. `held` is a
  * gust held by a test at that strength, full, whatever the timeline says (0 for none). The gust blows sideways, stronger
  * in some places than others; the swirl is divergence-free (a stream of plane waves), so that it turns the air over and
- * flakes that lag it gather where it gathers.
+ * flakes that lag it gather where it gathers. `scale` is the Wind setting: it multiplies the whole wind.
  */
-export function windAt(x: number, y: number, t: number, held = 0): Point {
+export function windAt(x: number, y: number, t: number, held = 0, scale = 1): Point {
   const level = held !== 0 ? held : gustLevel(t);
   const calm = breezeAt(t);
   const amp = WIND_CONSTANTS.SWIRL_CALM + WIND_CONSTANTS.SWIRL_GUST * Math.min(1, Math.abs(level) / GUST_PEAK.max);
@@ -158,7 +158,7 @@ export function windAt(x: number, y: number, t: number, held = 0): Point {
     sy -= dx * c;
   }
   const spread = 1 + WIND_CONSTANTS.GUST_SPREAD * Math.sin(0.021 * x + 0.013 * y - 0.7 * t);
-  return { x: calm.x + level * spread + sx, y: calm.y + sy };
+  return { x: (calm.x + level * spread + sx) * scale, y: (calm.y + sy) * scale };
 }
 
 /** The pointer: where it is (CSS pixels of the view) and how fast it is going, CSS px a second. */
@@ -239,6 +239,17 @@ export interface SnowPlan {
   gust: number;
   /** Where the pointer is and how fast it is going: the wind it makes. */
   pointer: PointerState;
+  /** The Size, Wind and Glints settings: what the flakes' radius and the wind are scaled by, and the glints' brightness. */
+  size: number;
+  wind: number;
+  glints: number;
+}
+
+/** The settings the snow is handed each frame: all 1 at the defaults. */
+export interface SnowLook {
+  size: number;
+  wind: number;
+  glints: number;
 }
 
 export interface Snow {
@@ -251,7 +262,7 @@ export interface Snow {
   /** The pointer left, so its next place is not joined to its last. */
   leave(): void;
   /** What to do now: `scroll` is the offset of the page as the texture holds it, and `limit` the most steps. */
-  plan(now: number, scroll: Point, limit: number): SnowPlan;
+  plan(now: number, scroll: Point, limit: number, look?: SnowLook): SnowPlan;
 }
 
 export function createSnow(): Snow {
@@ -313,7 +324,7 @@ export function createSnow(): Snow {
       moving = false;
       pointer = { ...pointer, vx: 0, vy: 0 };
     },
-    plan(now, at, max) {
+    plan(now, at, max, look = { size: 1, wind: 1, glints: 1 }) {
       const n = counter.advance(now, max);
       const units = scroll.move(at.x, at.y);
       const plan: SnowPlan = {
@@ -326,6 +337,9 @@ export function createSnow(): Snow {
         gust: held,
         // A pointer that has not been read for a moment has stopped: it blows nothing.
         pointer: moving && now - pointerAt <= POINTER_STALE ? { ...pointer } : { ...pointer, vx: 0, vy: 0 },
+        size: look.size,
+        wind: look.wind,
+        glints: look.glints,
       };
       taken += n;
       // The brush is spent by a step that takes it; with none due it waits for the next frame.
@@ -345,6 +359,8 @@ export const SIM_OFFSETS = {
   brushes: 24,
   radius: 28,
   gust: 32,
+  size: 36,
+  wind: 40,
   pointer: 48,
 } as const;
 
@@ -358,6 +374,8 @@ export interface SimValues {
   brushes: number;
   radius: number;
   gust: number;
+  size: number;
+  wind: number;
   pointer: PointerState;
 }
 
@@ -372,6 +390,8 @@ export function packSim(view: DataView, at: number, v: SimValues): void {
   view.setUint32(at + SIM_OFFSETS.brushes, v.brushes, true);
   view.setFloat32(at + SIM_OFFSETS.radius, v.radius, true);
   view.setFloat32(at + SIM_OFFSETS.gust, v.gust, true);
+  view.setFloat32(at + SIM_OFFSETS.size, v.size, true);
+  view.setFloat32(at + SIM_OFFSETS.wind, v.wind, true);
   view.setFloat32(at + SIM_OFFSETS.pointer, v.pointer.x, true);
   view.setFloat32(at + SIM_OFFSETS.pointer + 4, v.pointer.y, true);
   view.setFloat32(at + SIM_OFFSETS.pointer + 8, v.pointer.vx, true);

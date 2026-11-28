@@ -23,6 +23,8 @@ struct Flake {
 @group(0) @binding(0) var<storage, read> flakes: array<Flake>;
 // The view, CSS pixels (x, y), and the snow's time in seconds (z), so that the glints go on and off with the steps.
 @group(0) @binding(1) var<uniform> extent: vec4f;
+// The Size setting (x: scales every flake's radius) and the Glints setting (y: how bright they are, 0 for none); 1, 1 at the defaults.
+@group(0) @binding(2) var<uniform> look: vec4f;
 
 // Seconds a fading flake takes to go: the same number as snow-step.wgsl's, which a test holds.
 const FADE_SECONDS: f32 = 1.0;
@@ -77,14 +79,15 @@ struct Q {
     angle = atan2(f.vel.y, f.vel.x);
   }
   // The quad is wide enough for the long way round, whichever way the flake points.
-  let local = corners[i] * (f.radius + MARGIN) * sqrt(stretch);
+  let radius = f.radius * look.x;
+  let local = corners[i] * (radius + MARGIN) * sqrt(stretch);
   let css = f.pos + local;
   var o: Q;
   o.pos = vec4f(css.x / extent.x * 2.0 - 1.0, 1.0 - css.y / extent.y * 2.0, 0.0, 1.0);
   o.local = local;
   var left = 1.0;
   if (f.mode == 2u) { left = 1.0 - smoothstep(0.0, 1.0, f.timer / FADE_SECONDS); }
-  o.shape = vec4f(f.radius, left, stretch, angle);
+  o.shape = vec4f(radius, left, stretch, angle);
   return o;
 }
 
@@ -110,7 +113,7 @@ struct Q {
 struct G {
   @builtin(position) pos: vec4f,
   @location(0) local: vec2f,                         // CSS px from the facet's centre
-  @location(1) @interpolate(flat) star: vec2f,       // how lit it is, and how long its arms are, CSS px
+  @location(1) @interpolate(flat) star: vec3f,       // how lit it is, how long its arms are (CSS px), and the Glints setting
 };
 
 // How lit a flake's facet is just now, 0 to 1: a window of its period, up and down smoothly, at its own phase.
@@ -137,20 +140,21 @@ fn lit_now(flake: u32, facet: u32, f: Flake, time: f32) -> f32 {
   // Not lit: a quad out of the view, which costs nothing.
   o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
   o.local = vec2f(0.0);
-  o.star = vec2f(0.0);
-  if (level <= 0.0) { return o; }
+  o.star = vec3f(0.0);
+  if (level <= 0.0 || look.y <= 0.0) { return o; }
   let id = flake * FACETS + facet;
   var corners = array<vec2f, 6>(
     vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
     vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
-  let arm = (1.4 + (2.2 - 1.4) * chance(id, 47u)) * f.radius + 1.5;
+  let radius = f.radius * look.x;
+  let arm = (1.4 + (2.2 - 1.4) * chance(id, 47u)) * radius + 1.5;
   var off = vec2f(chance(id, 45u), chance(id, 46u)) * 2.0 - 1.0;
   if (length(off) > 1.0) { off /= length(off); }
   let local = corners[i] * (arm + 1.0);
-  let css = f.pos + off * 0.55 * f.radius + local;
+  let css = f.pos + off * 0.55 * radius + local;
   o.pos = vec4f(css.x / extent.x * 2.0 - 1.0, 1.0 - css.y / extent.y * 2.0, 0.0, 1.0);
   o.local = local;
-  o.star = vec2f(level, arm);
+  o.star = vec3f(level, arm, look.y);
   return o;
 }
 
@@ -164,5 +168,5 @@ fn lit_now(flake: u32, facet: u32, f: Flake, time: f32) -> f32 {
   let across_h = exp(-(l.y * l.y) / (0.6 * 0.6)) * (1.0 - smoothstep(0.0, arm, l.x));
   let across_v = exp(-(l.x * l.x) / (0.6 * 0.6)) * (1.0 - smoothstep(0.0, arm, l.y));
   let shape = min(1.0, core + 0.85 * (across_h + across_v));
-  return vec4f(0.0, 0.0, shape * level, 0.0);
+  return vec4f(0.0, 0.0, shape * level * g.star.z, 0.0);
 }

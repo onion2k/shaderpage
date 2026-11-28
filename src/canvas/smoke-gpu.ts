@@ -182,6 +182,7 @@ export const smokeKit: SimKit = {
         height: grid.height,
         fuels: plan.fuel.length,
         power: plan.power,
+        rise: plan.rise,
         held: plan.held,
       };
       if (moves) {
