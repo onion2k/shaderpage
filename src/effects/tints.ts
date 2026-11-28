@@ -15,7 +15,8 @@ export const TINTS: Partial<Record<EffectId, TintTokens>> = {
   cobwebs: { tint: 'web' },
   neon: { tint: 'neon-warm', tint2: 'neon-cool' },
   caustics: { tint: 'caustic' },
-  snow: { tint: 'snow' },
+  // The glint on a flake that catches the light is a brighter white than the flake itself.
+  snow: { tint: 'snow', tint2: 'snow-glint' },
   smoke: { tint: 'flame', tint2: 'smoke' },
   water: { tint: 'water' },
   // The glint of a drop on the glass is the page's own text colour.

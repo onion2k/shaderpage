@@ -36,6 +36,9 @@ export interface Flake {
   r: number;
   mode: number;
   timer: number;
+  /** A falling flake's velocity, CSS px a second. */
+  vx: number;
+  vy: number;
 }
 
 /** What the page's `window.site` offers, as the specs call it. */
@@ -51,6 +54,7 @@ interface SiteApi {
   ): { held: boolean; tubes: { x1: number; y1: number; x2: number; y2: number; level: number; cool: number }[] };
   halo(points: [number, number][], which?: 'all' | 'text'): Promise<number[] | null>;
   gust(x?: number, y?: number): void;
+  wind(strength?: number): void;
   snow(rects: { x: number; y: number; width: number; height: number }[]): Promise<{
     total: number;
     rects: { resting: number; falling: number }[];
@@ -621,6 +625,34 @@ export function flakeOverlap(
     }
     return { flakes: flakes.length, overlapping, worst, where };
   });
+}
+
+/**
+ * For each flake (centre and radius in CSS px), the brightest pixel inside its disc (to nine tenths of the radius) in a
+ * picture, as the sum of its three channels: a flake drawn in the plain snow colour or less is at most the colour's sum,
+ * and a glint on it is above.
+ */
+export function brightestIn(
+  page: Page,
+  picture: Buffer,
+  flakes: { x: number; y: number; r: number }[],
+  scale: number,
+): Promise<number[]> {
+  return overPixels(page, [picture], { flakes, scale }, ([p], { flakes, scale }) =>
+    flakes.map((f) => {
+      let best = 0;
+      const reach = f.r * 0.9;
+      for (let y = Math.floor((f.y - reach) * scale); y <= Math.ceil((f.y + reach) * scale); y++) {
+        for (let x = Math.floor((f.x - reach) * scale); x <= Math.ceil((f.x + reach) * scale); x++) {
+          if (x < 0 || y < 0 || x >= p.width || y >= p.height) continue;
+          if (Math.hypot((x + 0.5) / scale - f.x, (y + 0.5) / scale - f.y) > reach) continue;
+          const i = (y * p.width + x) * 4;
+          best = Math.max(best, p.data[i] + p.data[i + 1] + p.data[i + 2]);
+        }
+      }
+      return best;
+    }),
+  );
 }
 
 /**

@@ -8,6 +8,7 @@ import { poolFor } from '../src/effects/water';
 import { readFileSync } from 'node:fs';
 import { luminanceCap, parseHex } from '../test/contrast';
 import {
+  brightestIn,
   capReport,
   flakeOverlap,
   flakeShape,
@@ -27,6 +28,7 @@ import {
   step,
   watchErrors,
   type CssRect,
+  type Flake,
 } from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -1178,6 +1180,119 @@ test.describe('criterion 8: snow settles', () => {
   });
 });
 
+// Snow's wind and glint (Chris, 2026-11-28): flakes are blown and lifted by a gust, and some glint as they twinkle.
+test.describe('criterion 8: snow in the wind', () => {
+  /** The first card's top edge, and the strip a resting flake's centre lies in on it (7 CSS px tall). */
+  async function edge(page: Page) {
+    const [c] = await rectsOf(page, '.card');
+    return { top: c.y, strip: { x: c.x, y: c.y - 7, width: c.width, height: 7 } };
+  }
+
+  /** The falling flakes' mean horizontal velocity, CSS px a second, over those well inside the view. */
+  const meanDrift = (flakes: Flake[]) => {
+    const falling = flakes.filter((f) => f.mode === 0 && f.y > 20 && f.y < 780);
+    return { n: falling.length, mean: falling.reduce((a, f) => a + f.vx, 0) / Math.max(1, falling.length), falling };
+  };
+
+  test('with no gust held and none yet come, falling flakes drift with the breeze only', async ({ page }) => {
+    await open(page);
+    await step(page, 1);
+    await choose(page, 'snow');
+    await step(page, 3);
+    const calm = meanDrift((await snowIn(page, []))?.flakes ?? []);
+    expect(calm.n).toBeGreaterThan(200);
+    expect(Math.abs(calm.mean), 'mean sideways velocity before the first gust').toBeLessThan(35);
+  });
+
+  for (const sign of [1, -1]) {
+    test(`with a gust held ${sign > 0 ? 'to the right' : 'to the left'} the falling flakes’ mean horizontal velocity follows its sign, the small ones more`, async ({
+      page,
+    }) => {
+      await open(page);
+      await step(page, 1);
+      await choose(page, 'snow');
+      await step(page, 1);
+      await page.evaluate((g) => window.site?.wind(g), 140 * sign);
+      await step(page, 2);
+      const { n, mean, falling } = meanDrift((await snowIn(page, []))?.flakes ?? []);
+      expect(n).toBeGreaterThan(500);
+      expect(mean * sign, `mean sideways velocity ${mean.toFixed(1)}`).toBeGreaterThan(80);
+      const small = falling.filter((f) => f.r < 2.7);
+      const large = falling.filter((f) => f.r > 3.3);
+      const avg = (a: Flake[]) => a.reduce((s, f) => s + f.vx, 0) / Math.max(1, a.length);
+      expect(small.length).toBeGreaterThan(50);
+      expect(large.length).toBeGreaterThan(50);
+      expect(avg(small) * sign, 'small flakes are blown more').toBeGreaterThan(avg(large) * sign + 10);
+      // Let go: the wind dies and so does the drift.
+      await page.evaluate(() => window.site?.wind());
+      await step(page, 2);
+      expect(Math.abs(meanDrift((await snowIn(page, []))?.flakes ?? []).mean)).toBeLessThan(60);
+    });
+  }
+
+  test('a strong gust held lifts resting flakes off the first card’s top within 2 s, and calm lets them settle again', async ({
+    page,
+  }) => {
+    await open(page);
+    await rest(page, 700);
+    const { strip, top } = await edge(page);
+    await choose(page, 'snow');
+    await step(page, 24);
+    const before = (await snowIn(page, [strip]))?.flakes ?? [];
+    // Rested under 3 s, so that none of them fades and starts again at the top within the 2 s that follow (they rest 6 s or more).
+    const onEdge = (f: Flake) =>
+      f.mode === 1 && f.timer < 3 && f.x >= strip.x && f.x < strip.x + strip.width && f.y >= strip.y && f.y < top;
+    const resting = before.map((f, i) => (onEdge(f) ? i : -1)).filter((i) => i >= 0);
+    expect(resting.length, 'flakes resting on the edge before').toBeGreaterThanOrEqual(6);
+    await page.evaluate(() => window.site?.wind(150));
+    await step(page, 2);
+    const after = (await snowIn(page, []))?.flakes ?? [];
+    // Lifted: falling now, still near the card (a flake that went round the clock starts again above the view).
+    const lifted = resting.filter((i) => after[i].mode === 0 && after[i].y > top - 120).length;
+    expect(lifted, `of ${resting.length} resting flakes, lifted and blown`).toBeGreaterThanOrEqual(3);
+    // Calm lets them settle again.
+    await page.evaluate(() => window.site?.wind());
+    await step(page, 12);
+    expect(
+      (await snowIn(page, [strip]))?.rects[0].resting,
+      'flakes resting on the edge after the calm',
+    ).toBeGreaterThan(lifted > 0 ? 3 : 0);
+  });
+
+  test('over 3 s a resting flake is drawn brighter than the plain snow colour (a glint), and not every flake glints at once', async ({
+    page,
+  }) => {
+    await open(page);
+    await rest(page, 700);
+    await choose(page, 'snow');
+    await step(page, 14);
+    const sum = SNOW[0] + SNOW[1] + SNOW[2];
+    let most = 0;
+    let glints = 0;
+    let samples = 0;
+    let seen = 0;
+    for (let i = 0; i < 30; i++) {
+      await step(page, 0.1);
+      const flakes = ((await snowIn(page, []))?.flakes ?? []).filter(
+        (f) => f.mode === 1 && f.x > 4 && f.x < 1276 && f.y > 4 && f.y < 796,
+      );
+      const brightest = await brightestIn(page, await shot(page), flakes, 2);
+      const lit = brightest.filter((b) => b > sum + 8).length;
+      most = Math.max(most, lit);
+      glints += lit;
+      seen += flakes.length;
+      samples++;
+      // No flake is brighter than a glint on it makes it, and none is drawn above white.
+      expect(Math.max(...brightest)).toBeLessThanOrEqual(765);
+      expect(flakes.length).toBeGreaterThan(60);
+    }
+    expect(most, 'most resting flakes glinting at once, over 3 s').toBeGreaterThanOrEqual(1);
+    expect(glints / seen, 'the share of resting flakes glinting at a moment').toBeLessThan(0.2);
+    expect(glints / seen, 'the share of resting flakes glinting at a moment').toBeGreaterThan(0.005);
+    expect(most / (seen / samples), 'the most at once as a share of the resting flakes').toBeLessThan(0.5);
+  });
+});
+
 // Part 7: Smoke and fire.
 
 test.describe('criterion 10: smoke goes round things', () => {
@@ -1328,13 +1443,16 @@ test.describe('criterion 8: flakes are round, soft and never on content', () => 
     const alone = all.filter(
       (f, i) =>
         f.mode === 0 &&
+        // Not blown fast enough to be drawn stretched along its velocity (snow-flakes.wgsl's STRETCH_FROM).
+        Math.hypot(f.vx, f.vy) < 100 &&
         f.x > 40 &&
         f.x < 1240 &&
         f.y > 40 &&
         f.y < 760 &&
         all.every((g, j) => j === i || Math.hypot(f.x - g.x, f.y - g.y) > f.r + g.r + 14),
     );
-    expect(alone.length, 'isolated falling flakes in the view').toBeGreaterThan(20);
+    // Fewer than before the wind: at 12.5 s a gust may be blowing, and the flakes it blows fast are drawn stretched and left out.
+    expect(alone.length, 'isolated falling flakes in the view').toBeGreaterThan(8);
     // The smallest, a middle one and the largest of those, each looked at over bare ground.
     const bySize = [...alone].sort((a, b) => a.r - b.r);
     const picked = [bySize[0], bySize[Math.floor(bySize.length / 2)], bySize[bySize.length - 1]];
@@ -1344,11 +1462,12 @@ test.describe('criterion 8: flakes are round, soft and never on content', () => 
     expect(clean.length, 'flakes over bare ground, of the three picked').toBeGreaterThanOrEqual(2);
     for (const { f, s } of clean) {
       const label = `flake r=${f.r.toFixed(2)} at ${f.x.toFixed(1)},${f.y.toFixed(1)}`;
-      // Round: its width and height are each its diameter, within a pixel, and are one another's within 12%.
+      // Round: its width and height are each its diameter, within a pixel, and are one another's within 18%.
       expect(Math.abs(s.width - 2 * f.r), `${label}: width ${s.width}`).toBeLessThanOrEqual(1);
       expect(Math.abs(s.height - 2 * f.r), `${label}: height ${s.height}`).toBeLessThanOrEqual(1);
-      expect(s.width / s.height, `${label}: width to height`).toBeGreaterThan(0.88);
-      expect(s.width / s.height, `${label}: width to height`).toBeLessThan(1.12);
+      // (Shading dims the lower right edge, so a device pixel there may fall under half way: one pixel of 7 or 8 is 15%.)
+      expect(s.width / s.height, `${label}: width to height`).toBeGreaterThan(0.85);
+      expect(s.width / s.height, `${label}: width to height`).toBeLessThan(1.18);
       // Soft: several pixels across each edge, in the middle row and in the middle column, are part way. (A hard,
       // anti-aliased disc has one at each side.)
       expect(s.rowPart, `${label}: part-way pixels along its middle row`).toBeGreaterThanOrEqual(4);

@@ -10,6 +10,7 @@ import {
   MAX_BRUSH,
   SIM_BYTES,
   SNOW_CELL,
+  SNOW_STEP,
   flakesFor,
   initialFlakes,
   packSim,
@@ -33,8 +34,8 @@ import {
 const SLOT = 256;
 /** Steps encoded and submitted together. */
 const CHUNK = 128;
-/** The layer's format: one channel of coverage. */
-const LAYER_FORMAT: GPUTextureFormat = 'r8unorm';
+/** The layer's format: coverage, coverage times shade, and the glints (snow-flakes.wgsl). */
+const LAYER_FORMAT: GPUTextureFormat = 'rgba8unorm';
 
 interface BuiltSnow {
   stepLayout: GPUBindGroupLayout;
@@ -42,6 +43,7 @@ interface BuiltSnow {
   shift: GPUComputePipeline;
   flakeLayout: GPUBindGroupLayout;
   flakes: GPURenderPipeline;
+  glints: GPURenderPipeline;
 }
 
 const layout = cached((device) =>
@@ -79,11 +81,12 @@ export const snowKit: SimKit = {
     });
     try {
       const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [stepLayout] });
-      const [update, shift, flakes] = await Promise.all([
+      const flakeLayoutPipeline = device.createPipelineLayout({ bindGroupLayouts: [flakeLayout] });
+      const [update, shift, flakes, glints] = await Promise.all([
         computePipeline(env, stepped.module, pipelineLayout, 'update'),
         computePipeline(env, stepped.module, pipelineLayout, 'shift_flakes'),
         device.createRenderPipelineAsync({
-          layout: device.createPipelineLayout({ bindGroupLayouts: [flakeLayout] }),
+          layout: flakeLayoutPipeline,
           vertex: { module: drawn.module, entryPoint: 'flake_vs' },
           fragment: {
             module: drawn.module,
@@ -100,8 +103,27 @@ export const snowKit: SimKit = {
             ],
           },
         }),
+        // The glints are added into the layer's blue and touch nothing else.
+        device.createRenderPipelineAsync({
+          layout: flakeLayoutPipeline,
+          vertex: { module: drawn.module, entryPoint: 'glint_vs' },
+          fragment: {
+            module: drawn.module,
+            entryPoint: 'glint_fs',
+            targets: [
+              {
+                format: LAYER_FORMAT,
+                writeMask: GPUColorWrite.BLUE,
+                blend: {
+                  color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
+                  alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
+                },
+              },
+            ],
+          },
+        }),
       ]);
-      return { built: { stepLayout, update, shift, flakeLayout, flakes } satisfies BuiltSnow };
+      return { built: { stepLayout, update, shift, flakeLayout, flakes, glints } satisfies BuiltSnow };
     } catch (e) {
       return { error: `snow's pipeline was refused: ${e instanceof Error ? e.message : String(e)}` };
     }
@@ -109,7 +131,7 @@ export const snowKit: SimKit = {
 
   make(env: SimEnv, built): SimGpu {
     const { device } = env;
-    const { stepLayout, update, shift, flakeLayout, flakes: flakePipeline } = built as BuiltSnow;
+    const { stepLayout, update, shift, flakeLayout, flakes: flakePipeline, glints } = built as BuiltSnow;
     const sim = device.createBuffer({ size: SLOT * CHUNK, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const brush = device.createBuffer({
       size: MAX_BRUSH * 16,
@@ -179,6 +201,12 @@ export const snowKit: SimKit = {
       const moves = plan.shift.x !== 0 || plan.shift.y !== 0;
       const items = plan.steps + (moves ? 1 : 0);
       if (items === 0) return;
+      // The glints go on and off with the snow's own clock, so that a stepped test sees the same glints every run.
+      device.queue.writeBuffer(
+        extent,
+        0,
+        new Float32Array([css.width, css.height, (plan.first + plan.steps) * SNOW_STEP, 0]),
+      );
       const points = new Float32Array(MAX_BRUSH * 4);
       plan.brush.slice(-MAX_BRUSH).forEach((p, i) => {
         points[i * 4] = p.x;
@@ -204,6 +232,8 @@ export const snowKit: SimKit = {
             // The brush is applied by the first step this frame takes.
             brushes: !isShift && at === (moves ? 1 : 0) ? Math.min(plan.brush.length, MAX_BRUSH) : 0,
             radius: plan.radius,
+            gust: plan.gust,
+            pointer: plan.pointer,
           });
         }
         device.queue.writeBuffer(sim, 0, data);
@@ -247,6 +277,9 @@ export const snowKit: SimKit = {
         pass.setPipeline(flakePipeline);
         pass.setBindGroup(0, drawFlakes);
         pass.draw(6, count);
+        // The glints, after every flake: two facets to a flake, those not lit drawn off the view.
+        pass.setPipeline(glints);
+        pass.draw(6, count * 2);
         pass.end();
       },
 
@@ -255,7 +288,7 @@ export const snowKit: SimKit = {
       },
 
       /**
-       * `{ rects }` in view CSS pixels: every flake as `{ x, y, r, mode, timer }` (mode 0 falling, 1 resting, 2 fading),
+       * `{ rects }` in view CSS pixels: every flake as `{ x, y, r, mode, timer, vx, vy }` (mode 0 falling, 1 resting, 2 fading; the velocity of a falling one, CSS px a second),
        * the number of flakes, and for each rectangle how many have their centre in it, resting (or fading) and falling.
        */
       async read(request) {
@@ -271,7 +304,7 @@ export const snowKit: SimKit = {
         out.destroy();
         const floats = new Float32Array(raw);
         const words = new Uint32Array(raw);
-        const flakes = [] as { x: number; y: number; r: number; mode: number; timer: number }[];
+        const flakes = [] as { x: number; y: number; r: number; mode: number; timer: number; vx: number; vy: number }[];
         for (let i = 0; i < count; i++) {
           const at = i * FLAKE_FLOATS;
           flakes.push({
@@ -280,6 +313,8 @@ export const snowKit: SimKit = {
             r: floats[at + FLAKE_OFFSETS.radius],
             mode: words[at + FLAKE_OFFSETS.mode],
             timer: floats[at + FLAKE_OFFSETS.timer],
+            vx: floats[at + FLAKE_OFFSETS.vx],
+            vy: floats[at + FLAKE_OFFSETS.vy],
           });
         }
         const rects = asked.map((r) => {

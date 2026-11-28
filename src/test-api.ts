@@ -62,6 +62,7 @@ export interface SiteHooks {
   light(point: { x: number; y: number } | null): LightHold;
   halo(points: [number, number][], which?: 'all' | 'text'): Promise<number[] | null>;
   gust(point: { x: number; y: number } | null): void;
+  wind(strength: number | null): void;
   pour(point: { x: number; y: number } | null): void;
   read(request: unknown): Promise<unknown>;
   loseDevice(): void;
@@ -108,6 +109,8 @@ export function installTestApi(hooks: SiteHooks): void {
     halo: (points: [number, number][], which?: 'all' | 'text') => hooks.halo(points, which),
     /** Holds a gust of smoke at a point (CSS pixels from the canvas's corner), blown every step; with no point it lets go. */
     gust: (x?: number, y?: number) => hooks.gust(x === undefined || y === undefined ? null : { x, y }),
+    /** Holds a gust of wind on the snow at this strength (CSS px a second, signed: negative blows left), full and over the whole view, whatever the timeline says; with no strength it lets go. */
+    wind: (strength?: number) => hooks.wind(strength === undefined ? null : strength),
     /** The smoke's density over a box (CSS pixels of the view), read back from the GPU: `{ sum, max, cells, mean }`. */
     /** Holds the pointer's pour at a point (CSS pixels from the canvas's corner), as if the button were held there; with no point it lets go. */
     pour: (x?: number, y?: number) => hooks.pour(x === undefined || y === undefined ? null : { x, y }),
