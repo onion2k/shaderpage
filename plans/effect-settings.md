@@ -1,6 +1,6 @@
 # Effect settings
 
-State: parked, built and pushed on branch effect-settings, waiting on Chris to merge it into main.
+State: landed on main at 727f448, 2026-11-28.
 
 ## Context
 
