@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A minimal host page</title>
+    <style>
+      body {
+        margin: 0;
+        font: 18px/1.5 sans-serif;
+        background: white;
+        color: #111;
+      }
+      header,
+      main,
+      footer {
+        padding: 16px;
+      }
+      .card {
+        background: #e8eef6;
+        padding: 16px;
+        margin: 16px 0;
+      }
+      .tall {
+        height: 1200px;
+      }
+      /* ?light (part 3): a white ground, black text, and enough on the page for each lit effect to have something to shade. */
+      .more {
+        display: none;
+      }
+      body.light {
+        background: #fff;
+        color: #000;
+      }
+      body.light .more {
+        display: block;
+      }
+      body.light .card {
+        border: 1px solid #000;
+      }
+      body.light .tall {
+        height: 700px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Part 2's fixture: a page that imports the core and the generic readers directly. Part 5 replaces it. -->
+    <header>
+      <h1>A host page</h1>
+      <button id="press" type="button">Press</button>
+    </header>
+    <script>
+      window.ranInline = (window.ranInline || 0) + 1;
+    </script>
+    <main>
+      <div class="more">
+        <h2>A white page</h2>
+        <p>Black text on a white ground, with a card, a field and a rule, to see what each effect does to it.</p>
+        <h3>A smaller heading</h3>
+        <p>More words, set a little apart, so that there is type for the shade to leave alone.</p>
+      </div>
+      <div class="card"><h2>Card</h2></div>
+      <input id="name" aria-label="Name" />
+      <hr />
+      <div class="more">
+        <h2>After the rule</h2>
+        <p>Another paragraph under the rule.</p>
+      </div>
+      <div class="tall"><p>Long.</p></div>
+      <p id="end">The end.</p>
+    </main>
+    <footer>Footer</footer>
+    <script type="module">
+      import { realClock, heldClock } from '/src/clock.ts';
+      import { causticsModule } from '/src/fx/effects/caustics.ts';
+      import { cobwebsModule } from '/src/fx/effects/cobwebs.ts';
+      import { godraysModule } from '/src/fx/effects/godrays.ts';
+      import { neonModule } from '/src/fx/effects/neon.ts';
+      import { rainModule } from '/src/fx/effects/rain.ts';
+      import { ripplesModule } from '/src/fx/effects/ripples.ts';
+      import { smokeModule } from '/src/fx/effects/smoke.ts';
+      import { snowModule } from '/src/fx/effects/snow.ts';
+      import { waterModule } from '/src/fx/effects/water.ts';
+      import { genericReaders } from '/src/fx/generic.ts';
+      import { mount } from '/src/fx/mount.ts';
+      import { installTestApi } from '/src/test-api.ts';
+
+      const params = new URLSearchParams(location.search);
+      if (params.has('light')) document.body.classList.add('light');
+      if (params.has('gradient')) document.body.style.backgroundImage = 'linear-gradient(white, #cde)';
+      // ?held: the clock is held and stepped by the test API (window.site), as in the brochure's ?test.
+      const held = params.has('held') ? heldClock() : undefined;
+      window.fxBefore = Array.from(document.body.childNodes);
+      window.fxStates = [];
+      window.fxm = mount({
+        root: document.body,
+        modules: [
+          ripplesModule,
+          godraysModule,
+          cobwebsModule,
+          snowModule,
+          smokeModule,
+          waterModule,
+          neonModule,
+          causticsModule,
+          rainModule,
+        ],
+        first: params.get('first') ?? 'ripples',
+        ...genericReaders(document.body),
+        clock: held ?? realClock(),
+        stepped: held !== undefined,
+        onState: (state) => window.fxStates.push({ ...state, failed: Object.fromEntries(state.failed) }),
+      });
+      if (held) {
+        const fx = window.fxm;
+        installTestApi({
+          clock: held,
+          frame: () => fx.frame(),
+          render: () => fx.render(),
+          state: () => ({ ...fx.state(), settings: {}, webs: [] }),
+          effects: (on) => fx.request(on),
+          effect: (id) => fx.choose(id),
+          settings: (id, values) => {
+            for (const [name, value] of Object.entries(values)) fx.setSetting(id, name, value);
+            return { ...fx.settings(id) };
+          },
+          blocks: () => fx.blocks(),
+          light: (point) => {
+            const view = fx.holdLight(point);
+            return { held: point !== null && view !== null, tubes: [] };
+          },
+          halo: (points, which) => fx.halo(points, which),
+          gust: (point) => fx.hold('smoke', point),
+          wind: (strength) => fx.hold('snow', strength),
+          pour: (point) => fx.hold('water', point),
+          read: (request) => fx.read(request),
+          loseDevice: () => fx.loseDevice(),
+          timings: () => fx.timings(),
+        });
+      }
+    </script>
+  </body>
+</html>

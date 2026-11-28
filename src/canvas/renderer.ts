@@ -4,16 +4,11 @@
 // fails to build is not thrown but handed back as that effect's reason, and the one before it keeps drawing. Without
 // it split from main.ts the page's wiring could not be read apart from the GPU's calls, and the shaders' compile
 // check would have nowhere to live.
-import { DEFAULT_EFFECT, effectInfo, type EffectId } from '../effects/catalog';
-import { effectSource, haloSource } from '../effects/sources';
+import { DEFAULT_EFFECT, type EffectId } from '../effects/catalog';
+import { haloSource } from '../effects/sources';
 import { UNIFORM_FLOATS } from '../effects/uniforms';
-import { smokeKit } from './smoke-gpu';
-import { snowKit } from './snow-gpu';
-import { waterKit } from './water-gpu';
-import { buildSolid, type SimEnv, type SimGpu, type SimKit, type SimPlan } from './sim-gpu';
-
-/** The effects that run a simulation of their own, and what builds it. */
-const KITS: Partial<Record<EffectId, SimKit>> = { snow: snowKit, smoke: smokeKit, water: waterKit };
+import type { EffectModule } from '../fx/module';
+import type { SimEnv, SimGpu, SimPlan } from './sim-gpu';
 
 export class RendererError extends Error {
   override name = 'RendererError';
@@ -62,11 +57,18 @@ export interface Renderer {
 }
 
 export interface RendererOptions {
+  /** The effects this renderer can draw, each with its shader and its kit: it imports none of its own. */
+  modules: readonly EffectModule[];
+  /** The effect every page starts with, which must be among the modules. Ripples where none is said. */
+  first?: EffectId;
   /** Shader text by effect, in place of the real files: for a test to make one fail. */
   sources?: Partial<Record<EffectId, string>>;
 }
 
-export async function createRenderer(options: RendererOptions = {}): Promise<Renderer> {
+export async function createRenderer(options: RendererOptions): Promise<Renderer> {
+  const modules = new Map(options.modules.map((m) => [m.info.id, m]));
+  const firstEffect = options.first ?? DEFAULT_EFFECT;
+  const brightens = (id: EffectId): boolean => modules.get(id)?.info.brightens ?? false;
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new RendererError('there is no GPU adapter');
   const device = await adapter.requestDevice();
@@ -135,7 +137,7 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
     });
 
     // The halo's two passes, built now: an effect that needs the halo has nothing to draw without them.
-    const made = await compile(haloSource);
+    const made = await compile(haloSource());
     if (made.error) throw new RendererError(`the halo ${made.error}`);
     device.pushErrorScope('validation');
     const haloPass = (entryPoint: string, format: GPUTextureFormat) =>
@@ -156,22 +158,18 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
     /** What each simulating effect's kit built (its compute pipelines), by effect. */
     const kitBuilt = new Map<EffectId, unknown>();
 
-    // The solid grid every simulation reads is built once, with the shared module. A GPU that will not make it has
-    // no simulating effects: each one is then disabled with the reason, and the others are untouched.
-    let solidReason: string | null = null;
+    // The solid grid every simulation reads is built once, by the first kit that asks (sim-gpu.ts's `ensureSolid`). A
+    // GPU that will not make it has no simulating effects: each one is then disabled with the reason, and the others
+    // are untouched.
     const env: Partial<SimEnv> = { device, pageLayout, maxSide: device.limits.maxTextureDimension2D, compile };
-    {
-      const solid = await buildSolid(device, pageLayout, compile);
-      if (typeof solid === 'string') solidReason = solid;
-      else env.solid = solid;
-    }
 
     function build(id: EffectId): Promise<GPURenderPipeline | string> {
       return (async () => {
-        const { module, error } = await compile(options.sources?.[id] ?? effectSource(id));
+        const effect = modules.get(id);
+        if (!effect) return `there is no ${id} effect in this page`;
+        const { module, error } = await compile(options.sources?.[id] ?? effect.source());
         if (error) return error;
-        const kit = KITS[id];
-        if (kit && solidReason) return solidReason;
+        const kit = effect.kit;
         // The async build refuses with its own error, so no error scope is held open across the wait: builds that
         // overlap would otherwise swap each other's errors.
         try {
@@ -208,10 +206,10 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
     }
 
     // The first effect is the one every page starts with; a failure of it is a failure to start.
-    const first = await prepare(DEFAULT_EFFECT);
-    if (first) throw new RendererError(`the ${DEFAULT_EFFECT} effect failed: ${first}`);
+    const first = await prepare(firstEffect);
+    if (first) throw new RendererError(`the ${firstEffect} effect failed: ${first}`);
 
-    let current: EffectId = DEFAULT_EFFECT;
+    let current: EffectId = firstEffect;
     let pending: { id: EffectId; resolve: () => void } | undefined;
     let canvas: HTMLCanvasElement | undefined;
     let context: GPUCanvasContext | undefined;
@@ -382,7 +380,7 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
           gpu?.destroy();
           gpu = undefined;
           gpuFor = current;
-          const kit = KITS[current];
+          const kit = modules.get(current)?.kit;
           if (kit) gpu = kit.make(env as SimEnv, kitBuilt.get(current));
         }
         gpu?.fit({
@@ -392,8 +390,8 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
           height,
           amount: amounts.get(current),
         });
-        if (effectInfo(current).brightens || gpu) write(uniforms);
-        if (effectInfo(current).brightens) makeHalo();
+        if (brightens(current) || gpu) write(uniforms);
+        if (brightens(current)) makeHalo();
         if (gpu && pageGroup) {
           const encoder = device.createCommandEncoder();
           gpu.derive(encoder, pageGroup);

@@ -3,9 +3,9 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects) and `plans/effect-settings.md` (each effect's settings in the menu); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect; building); they say what was built and why.
 
-Updated on 2026-11-28 after the effect settings were built (`plans/effect-settings.md`). Where a thing does
+Updated on 2026-11-28 after part 2 of the drop-in plan (`plans/drop-in.md`: one core, one module per effect; the core independent of the host page), on top of the effect settings (`plans/effect-settings.md`). Where a thing does
 not exist, this file says so: read it as "not yet", not as "not wanted". The guardrails kit is not installed; the
 rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held to, and
 `~/.claude/rules/websites.md` is read when the site's files are (WCAG 2.2 AAA less 3.1.3 to 3.1.6).
@@ -33,18 +33,42 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   footer (docs link, Sources), all inside `<div id="site">`, the node that moves into the canvas. The words are `plans/shader-brochure-words.md`; `[n]` links go to `#source-n`.
 - `src/styles/tokens.css`: every colour, the font stack, the sizes, said once. `src/styles/site.css`: layout and
   look; it holds no colour literal. Both are linked from `index.html`, so they apply with script off.
-- `src/hello.ts`: `reply(name)`, the form's words (pure). `src/main.ts`: the one place that touches the DOM and wires
-  everything: reveals the form, decides support, wraps and unwraps, owns the listeners, the counts and the control's
-  three states (on and off as one toggle with `aria-pressed`, and unavailable, disabled with a note), the effect
-  chosen and the one drawn, and the per-effect set-up (timers, simulation steps from the clock). The control's
-  click, the system's reduced-motion setting and `site.effects()` all go through one `request(on)`, which keeps what is
-  wanted, and one loop carries it out a step at a time, so a press during a wrap never starts a second wrap. Choosing
-  an effect goes through one `choose(id)`, which builds it with the page still in the canvas and keeps the one before it
-  drawing until it is ready. Two more files touch the DOM beside `main.ts`, each in one job only: `src/menu.ts` (the
+- `src/hello.ts`: `reply(name)`, the form's words (pure). `src/main.ts`: the brochure and nothing more: reveals the form,
+  owns the effects control (three states: on and off as one toggle with `aria-pressed`, and unavailable, disabled with
+  a note) and its note, the menu and the settings panel, the `?test` / `?test=live` wiring of `window.site` and
+  `?test&break=`. It builds the registry of the nine modules and calls `mount` (`src/fx/`, below), handing it the
+  brochure's `measure.ts`, its token reading (`--ground` and `TINTS`) and `onState`, which it turns into the control's
+  words and the menu's choice. Two more files touch the DOM beside `main.ts`, each in one job only: `src/menu.ts` (the
   effect menu's button, panel and radios, made from the catalog, and the chosen effect's settings under them, made from
   `settings.ts`: a range and its value in words for each, and Reset; beside the radios from 48rem wide; arrows, Escape
-  and outside click; what a choice or a setting does is `main.ts`'s, through one `setSetting`, which keeps each
-  effect's values for the visit and saves nothing) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
+  and outside click; what a choice or a setting does is the core's, through `choose` and one `setSetting`, which keeps
+  each effect's values for the visit and saves nothing) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
+- `src/fx/`: the generic effect core, which knows no page and no effect by name. `mount.ts`: `mount({ root, modules,
+measure, ground, tints, clock, stepped, onState, first, sources })` returns the controller (`start`, `on`/`off`/`toggle`
+  as the visitor's own press, `request(on)`, `choose(id)`, `setSetting`, `settings`, `state`, `hooks(id)`, `destroy`,
+  and the reads the test API needs). It holds the support check, wrap and unwrap, the renderer, the loop and the frame
+  decision, ripples, scroll, pointer, resize, device loss, reduced motion (`preference.ts`), each effect's settings, and
+  the `request(on)` and `choose(id)` loops: the control's click, the system's reduced-motion setting and
+  `site.effects()` all go through `request`, which keeps what is wanted, and one loop carries it out a step at a time,
+  so a press during a wrap never starts a second wrap; `choose` builds the effect with the page still in the canvas and
+  keeps the one before it drawing until it is ready. `module.ts`: `EffectModule` = `{ info, source(), kit?, setup(ctx) }`,
+  where `setup` returns the optional hooks the core calls (`reset`, `remeasure`, `clear`, `uniforms`, `simulate`, the
+  four pointer hooks, and `hold`, `tubes`, `webs` for the test API). `effects/<id>.ts`: one module per effect, each
+  importing only its own `.wgsl` (and, for snow, smoke and water, its GPU kit), so that a bundle of one module carries
+  one effect: held by `test/fx-isolation.test.ts`, which builds each module on its own and reads the output for the
+  other eight's shader text. The core's `ground()` returns `{ colour, blocked }` and is read before the page is wrapped; a
+  `blocked` reason (a background image or gradient) refuses every masked effect (`failed`, so the menu shows it, and one
+  `console.info` line), and where the first effect is one, nothing starts. A `MutationObserver` on the wrapped root
+  (subtree, `childList`, `class` and `style`) measures again at most once an animation frame, and asks for a paint only
+  where the blocks moved; it is closed with the session, and cannot see the canvas, container, `html` or style, which are
+  outside the root. The generic path: `ground.ts` (`readGround(root)`: computed `background-color` of the root and its
+  ancestors laid over white, `decideGround` pure), `tints.ts` (`DEFAULT_TINTS`, held equal to `tokens.css` by
+  `test/fx-tints.test.ts`; `--fx-<name>` on the root overrides; rain is the root's `color`; `decideTints` pure),
+  `measure-generic.ts` (`measureGeneric(ground)`: reads facts, `classify` pure; `h1`-`h6`, controls, `hr` and wide
+  borders, and cards by background or border at 48 by 48 or more; `[data-fx-solid]` adds, `[data-fx-ignore]` leaves out
+  the element and what is inside it; at most 5000 elements read) and `generic.ts` (`genericReaders(root)`: the three as
+  `mount`'s options). Nothing in the drop-in path is built yet (parts 4 and 5), so `fixtures/minimal.html` imports
+  `mount` and the readers directly, for `smoke/host.spec.ts`.
 - `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the nine effects, their labels, and which
   are ambient, masked and brighten the ground: said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
   `preference.ts` (what the effects state should be from the reduced-motion setting and whether the visitor has used the
@@ -57,17 +81,23 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light: at the mouse, drifting with no pointer; the neon flicker), `webs.ts` (the
   cobwebs' tearing and regrowth), `sim.ts` (what the three simulations share: fixed steps from the clock, the page's move
   in whole cells, a pointer path as points), `snow.ts` (the flakes a view holds and how they start, the fixed steps, the page's move in CSS pixels, the brush, the pointer's velocity, and the wind: `windAt(x, y, t)`, `gustAt`, `gustLevel`, `breezeAt`, `pointerWind`), `smoke.ts`, `water.ts` (each simulation's script side),
-  `sources.ts` (each effect's WGSL, joined behind the shared file). The shaders: `common.wgsl` (the shared struct, the
+  `sources.ts` (the shared file joined in front of a shader, `withCommon`, and the halo's text: no effect's own shader, which its module imports). The shaders: `common.wgsl` (the shared struct, the
   mask, the hash, the cap helpers; joined in front of each), `ripples.wgsl`, `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
   `smoke.wgsl`, `water.wgsl`, `neon.wgsl`, `caustics.wgsl`, `rain.wgsl`, `halo.wgsl` (the distance field of the
   content mask, by jump flooding, made on each upload for an effect that brightens the ground), `solid.wgsl` (a
   simulation's solid grid) `snow-flakes.wgsl` (snow's instanced flake quads, shaded and stretched along their velocity, and their glints, into an RGBA layer: coverage, coverage times shade, glint) and the compute files `snow-step.wgsl` (the flakes' rules, with `wind_at` written again from `windAt`, held equal by `test/snow.test.ts`; `--snow-glint` is snow's `tint2`), `smoke-step.wgsl`, `water-step.wgsl`. Comments stay in
   the source; the build strips them (see Vite, below).
 - `src/canvas/`: `support.ts` (what the browser has), `sizing.ts` (grid size), `wrap.ts` (page into the drawable
-  canvas and back, carrying scroll and focus; `html.in-canvas`, canvas `#fx`, scroll container `#fx-page`),
-  `renderer.ts` (adapter, device, a pipeline for each effect built the first time it is chosen, texture, halo, upload,
-  draw; counts nothing), `field.ts` (the distance field's constants; pure), `sim-gpu.ts` (what the three simulations'
-  GPU modules share: their interface, the solid grid), `snow-gpu.ts`, `smoke-gpu.ts`, `water-gpu.ts` (each one's
+  canvas and back, carrying scroll and focus; it adds its own `<style>` (`wrap-style.ts`: `WRAP_CSS`, no colour literal,
+  and the attribute `FX_ATTR` = `data-htmlgpu-fx`, which is the only name a host page could meet) while wrapped and takes
+  it out: `html[data-htmlgpu-fx]` is `on` or `masked`, the canvas is `canvas[data-htmlgpu-fx=canvas]` and the scroll
+  container `[data-htmlgpu-fx=page]`, whose ground is an inline style from the colour `mount` was handed, taken away by
+  the masked state; a given root is wrapped in place, and `document.body` (the default root) cannot be, so its children
+  but for running `<script>` elements are moved into a new `[data-htmlgpu-fx=root]` element, and put back before the
+  script each stood in front of, in order, on unwrap),
+  `renderer.ts` (adapter, device, a pipeline for each effect it is handed as modules, built the first time it is chosen,
+  texture, halo, upload, draw; counts nothing and imports no effect), `field.ts` (the distance field's constants; pure), `sim-gpu.ts` (what the three simulations'
+  GPU modules share: their interface, the solid grid, which the first kit to build makes through `ensureSolid`), `snow-gpu.ts`, `smoke-gpu.ts`, `water-gpu.ts` (each one's
   textures, buffers and compute passes), `drawable.d.ts` (types the browser has and `lib.dom` lacks). `src/clock.ts`: real or stepped time. `src/test-api.ts`: `window.site`.
   `src/env.d.ts`: WebGPU and Vite client types.
 - `src/timings.ts`: the bounded record (last 600) of script ms in the `paint` handler and the loop's tick, and
@@ -145,6 +175,12 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 - Resize, zoom or ratio change makes snow, smoke and water again at the new grid size, so their state is lost; the
   blocks are measured again (held for blocks and for the pool's size; the loss is not tested).
 - A press, a sweep or a drag on touch tears webs, brushes snow, stirs smoke and pours water: no touch test.
+- A host page (`smoke/host.spec.ts`, `fixtures/minimal.html`): `body` as the root wraps and unwraps to the same nodes in
+  the same order with scroll and focus (held, with five turns); a gradient ground refuses the masked effects, and
+  Ripples runs (held); a node added to the root is measured (held). Not tried: a body with `margin` or `padding` (the
+  content loses them inside the wrapper), `body > x` selectors, a host Content-Security-Policy that blocks an inline
+  `<style>`, a root whose ground is a `color()` or `oklch()` value (it is refused, with the reason), a page that changes
+  `style` every frame (it is measured again every frame).
 - Widths 1280, 390 and 320 (held for overflow and by pictures at 320 and 1280), and 200% zoom (held for overflow
   at 640 by 400 only).
 
@@ -156,7 +192,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   its slab-edge cap read from its `.wgsl` file, and that each brightness setting is multiplied in before those caps; and no colour literal in `site.css` or `index.html`),
   criterion 13 (`test/motion.test.ts`: no animation, transition, keyframes or smooth scrolling outside a
   `prefers-reduced-motion: no-preference` block, in `src/styles/*.css` and any `<style>`), criterion 14 and the
-  effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens). The effects plan's unit
+  effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens), `test/fx-isolation.test.ts` (a bundle of one effect module holds that effect's shaders and none of the other eight's). The effects plan's unit
   tests: `catalog`, `boxes`, `colour`, `light`, `webs`, `sim`, `snow`, `smoke`, `water`, `rain`, `field`, and each
   shader's struct against the shared layout (`wgsl-layout.test.ts`).
 - **Smoke** (`smoke/plain.spec.ts`): criterion 1, the plain page with script off; and the form with script on.

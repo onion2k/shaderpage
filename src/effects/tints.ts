@@ -2,6 +2,10 @@
 // wrapped, so that every colour a shader draws comes from `tokens.css` and none is written in WGSL. Kept apart from
 // the catalog so that a test can hold the names against the tokens file. Pure.
 import type { EffectId } from './catalog';
+import type { Colour } from './colour';
+
+/** Each effect's own colours, as read from the page. */
+export type Tints = Partial<Record<EffectId, { tint: Colour; tint2?: Colour }>>;
 
 export interface TintTokens {
   /** The token (without its `--`) for the shader's `tint`. */

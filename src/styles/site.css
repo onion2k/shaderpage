@@ -472,36 +472,3 @@ footer li a {
     border-left: var(--rule) solid var(--edge);
   }
 }
-
-/*
- * Only once the script has moved the page into a full-screen canvas (src/canvas/wrap.ts). The canvas lays its child
- * out shrink-to-fit, so the child, the one drawable scroll container, is given the whole view; the page then scrolls
- * inside it and the document does not. The container carries the ground itself, since the canvas is drawn from it
- * alone and the body's own ground is not part of what is drawn, and is positioned so that the skip link, which is
- * placed against the nearest positioned ancestor, still scrolls away with the page.
- */
-.in-canvas body {
-  overflow: hidden;
-}
-
-.in-canvas #fx {
-  position: fixed;
-  inset: 0;
-  display: block;
-  width: 100vw;
-  height: 100dvh;
-}
-
-.in-canvas #fx-page {
-  position: relative;
-  width: 100vw;
-  height: 100dvh;
-  overflow: auto;
-  background: var(--ground);
-}
-
-/* A masked effect paints the ground itself, from what the texture's alpha says is content, so the container has none
-   (src/effects/catalog.ts says which effects are masked). */
-.in-canvas.fx-masked #fx-page {
-  background: none;
-}

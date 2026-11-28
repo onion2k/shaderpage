@@ -13,6 +13,7 @@ struct U {
   boxCount: f32,
   page: vec2f,     // how far the page is scrolled, CSS pixels
   light: vec2f,    // the light's place, 0..1 of the canvas
+  ground_mode: f32, // 0 where the ground is dark, 1 where it is light (src/effects/ground-mode.ts)
   ground: vec4f,   // the --ground token
   tint: vec4f,     // the effect's own token colour
   ripples: array<vec4f, 8>,   // x, y as 0..1 of the canvas, start time, strength
@@ -62,6 +63,16 @@ const HALO_CSS = 6.0;
 fn solid_mask(c: vec4f) -> f32 {
   let far = distance(c.rgb, u.ground.rgb);
   return smoothstep(SOLID_ALPHA_LOW, SOLID_ALPHA_HIGH, c.a) * smoothstep(SOLID_FAR_LOW, SOLID_FAR_HIGH, far);
+}
+
+// A light of colour `tint`, at strength `k` (0..1), laid on `base`. On a dark ground it is added: a warm light is a warm
+// glow. On a light ground there is nothing to add to, so the light takes away what the tint does not hold: `1 - tint` times
+// `k` from each channel, and a warm light is a warm shade. The caps (near_content, near_slab) are applied to `k` before
+// this, so they bound the change in either direction. Smoke and Water mix toward their colour instead, which shades a light
+// ground by itself when the colour is darker than it, and do not use this.
+fn lay(base: vec3f, tint: vec3f, k: f32) -> vec3f {
+  if (u.ground_mode > 0.5) { return max(base - (vec3f(1.0) - tint) * k, vec3f(0.0)); }
+  return min(base + tint * k, vec3f(1.0));
 }
 
 // The page's pixel (straight alpha, as above) drawn over a ground: what is painted keeps its colour, and what is not

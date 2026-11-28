@@ -31,7 +31,7 @@ function reasonWithout(piece: keyof typeof ALL): string {
 
 async function noSidewaysScroll(page: Page) {
   return page.evaluate(() => {
-    const el = document.querySelector('#fx-page') ?? document.documentElement;
+    const el = document.querySelector('[data-htmlgpu-fx="page"]') ?? document.documentElement;
     return el.scrollWidth <= el.clientWidth;
   });
 }
@@ -91,7 +91,7 @@ test.describe('criterion 2: a browser without a piece stays plain and says why',
       expect(s.wrapped).toBe(false);
       expect(s.reason).toBe(reasonWithout(piece));
       expect(await page.locator('canvas').count()).toBe(0);
-      expect(await page.evaluate(() => document.documentElement.classList.contains('in-canvas'))).toBe(false);
+      expect(await page.evaluate(() => document.documentElement.hasAttribute('data-htmlgpu-fx'))).toBe(false);
 
       await page.getByLabel('Your name').fill('Ada');
       await page.getByRole('button', { name: 'Say hello' }).click();
@@ -110,19 +110,19 @@ test.describe('criterion 3: with support the page is inside the canvas', () => {
     await expect(page.locator('#effects')).toHaveText('Effects: on');
     await expect(page.locator('#effects')).toBeEnabled();
     expect(await page.locator('canvas').count()).toBe(1);
-    expect(await page.locator('canvas > #fx-page #site').count()).toBe(1);
-    expect(await page.evaluate(() => document.documentElement.classList.contains('in-canvas'))).toBe(true);
+    expect(await page.locator('canvas > [data-htmlgpu-fx="page"] #site').count()).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.hasAttribute('data-htmlgpu-fx'))).toBe(true);
     expect(await page.locator('#effects-note').isVisible()).toBe(false);
 
     // The shader is compiled again here, by a device of the test's own, so that the claim does not rest on the code
     // being tested: a compile error in ripples.wgsl or common.wgsl is named by line.
     const messages = await page.evaluate(async () => {
-      const path = '/src/effects/sources.ts';
-      const { effectSource } = (await import(/* @vite-ignore */ path)) as { effectSource: (id: string) => string };
+      const path = '/src/fx/effects/ripples.ts';
+      const { ripplesModule } = (await import(/* @vite-ignore */ path)) as { ripplesModule: { source: () => string } };
       const adapter = await navigator.gpu.requestAdapter();
       if (!adapter) throw new Error('no adapter');
       const device = await adapter.requestDevice();
-      const module = device.createShaderModule({ code: effectSource('ripples') });
+      const module = device.createShaderModule({ code: ripplesModule.source() });
       const info = await module.getCompilationInfo();
       device.destroy();
       return info.messages.map((m) => `${m.type} line ${m.lineNum}: ${m.message}`);
@@ -420,7 +420,7 @@ test.describe('edge cases of the canvas', () => {
     expect((await state(page)).wrapped).toBe(false);
     expect(await page.locator('canvas').count()).toBe(0);
     expect(await page.evaluate(() => document.querySelector('#site')?.parentElement?.tagName)).toBe('BODY');
-    expect(await page.evaluate(() => document.documentElement.classList.contains('in-canvas'))).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.hasAttribute('data-htmlgpu-fx'))).toBe(false);
     await page.getByLabel('Your name').fill('Ada');
     await page.getByRole('button', { name: 'Say hello' }).click();
     await expect(page.getByRole('status')).toHaveText('Hello, Ada. Nothing was sent: this page has no server.');
@@ -459,7 +459,7 @@ test.describe('edge cases of the canvas', () => {
     }
     await step(page, 3);
     expect(await page.locator('canvas').count()).toBe(1);
-    expect(await page.locator('#fx-page').count()).toBe(1);
+    expect(await page.locator('[data-htmlgpu-fx="page"]').count()).toBe(1);
     expect(await measure()).toEqual(once);
     expect(errors).toEqual([]);
   });

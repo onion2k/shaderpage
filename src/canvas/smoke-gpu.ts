@@ -13,11 +13,12 @@ import {
   type SmokePlan,
 } from '../effects/smoke';
 import { MAX_FUEL } from '../effects/boxes';
-import { smokeStepSource } from '../effects/sources';
+import smokeStepSource from '../effects/smoke-step.wgsl?raw';
 import {
   cached,
   computePipeline,
   createSolid,
+  ensureSolid,
   type Built,
   type SimEnv,
   type SimGpu,
@@ -55,6 +56,8 @@ export const smokeKit: SimKit = {
   layout,
 
   async build(env): Promise<Built> {
+    const noSolid = await ensureSolid(env);
+    if (noSolid) return { error: noSolid };
     const { module, error } = await env.compile(smokeStepSource);
     if (error) return { error: `smoke's step ${error}` };
     const { device } = env;

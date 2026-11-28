@@ -29,7 +29,7 @@ export const BUDGET = { medianGap: 17.5, p95Gap: 25, setUp: 300 } as const;
 function gaps(page: Page, scrolling: boolean): Promise<number[]> {
   return page.evaluate(
     async ([n, scroll]) => {
-      const el = document.querySelector('#fx-page');
+      const el = document.querySelector('[data-htmlgpu-fx="page"]');
       if (!el) throw new Error('the page is not in the canvas');
       const out: number[] = [];
       await new Promise((resolve) => requestAnimationFrame(resolve));

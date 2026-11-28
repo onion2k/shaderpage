@@ -7,11 +7,16 @@
 // 28 to 29 ms at the 95th percentile while scrolling at 2560 by 1600, against a 25 ms budget). Content is drawn as the page draws it,
 // and only the ground is lit. The ground beside text is not held dim, at Chris's word (2026-11-28): the visitor sets
 // how bright it is there by where they put the mouse. Beside a pale slab the light is still held to SLAB_NEAR_MAX.
+// On a light ground (u.ground_mode) the exemption does not hold (Chris, 2026-11-28): the light is a shade there, which
+// darkens the ground under dark text, so beside content it is held to LIGHT_NEAR_MAX as the other lit effects are, and
+// text keeps 7:1 (smoke/light.spec.ts). On a dark ground nothing here changes.
 
 // The most light, in the open, at the middle of a ray.
 const LIGHT_FAR_MAX = 0.55;
 // The most light within 2 CSS px of a pale slab's edge: what keeps the slab at 3:1 against the ground (test/tokens.test.ts).
 const SLAB_NEAR_MAX = 0.37;
+// The most shade within the halo's reach of content, on a light ground only (the same cap the other lit effects have).
+const LIGHT_NEAR_MAX = 0.05;
 // Samples marched from each pixel to the light.
 const SAMPLES = 48;
 // The settings (settings.ts) are in u.params[0]: x scales the light's brightness (the caps below still apply last), y is the
@@ -56,7 +61,11 @@ fn letter(d: f32) -> f32 {
     if (through < 0.01) { break; }
   }
 
-  let k = near_slab(LIGHT_FAR_MAX * u.params[0].x * (rays + glow) * through, SLAB_NEAR_MAX, slab_distance(px / u.scale));
-  let lit = min(u.ground.rgb + u.tint.rgb * k, vec3f(1.0));
+  var k = LIGHT_FAR_MAX * u.params[0].x * (rays + glow) * through;
+  if (u.ground_mode > 0.5) {
+    k = near_content(k, LIGHT_NEAR_MAX, textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX);
+  }
+  k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
+  let lit = lay(u.ground.rgb, u.tint.rgb, k);
   return over(c, lit);
 }

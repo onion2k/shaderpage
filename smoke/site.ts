@@ -178,7 +178,7 @@ export async function choose(page: Page, id: string): Promise<void> {
 /** The scrolling element: the drawable container while wrapped, the document otherwise. */
 export function scrollTop(page: Page): Promise<number> {
   return page.evaluate(() => {
-    const container = document.querySelector('#fx-page');
+    const container = document.querySelector('[data-htmlgpu-fx="page"]');
     return container ? container.scrollTop : window.scrollY;
   });
 }
@@ -186,7 +186,7 @@ export function scrollTop(page: Page): Promise<number> {
 /** Moves the page by script to a height, in whichever element scrolls it, so a picture can be taken there. */
 export async function scrollTo(page: Page, top: number): Promise<void> {
   await page.evaluate((y) => {
-    const container = document.querySelector('#fx-page');
+    const container = document.querySelector('[data-htmlgpu-fx="page"]');
     if (container) container.scrollTop = y;
     else window.scrollTo(0, y);
   }, top);
@@ -196,7 +196,7 @@ export async function scrollTo(page: Page, top: number): Promise<void> {
 /** How far the page can scroll, whichever element scrolls it. */
 export function scrollRange(page: Page): Promise<number> {
   return page.evaluate(() => {
-    const el = document.querySelector('#fx-page') ?? document.documentElement;
+    const el = document.querySelector('[data-htmlgpu-fx="page"]') ?? document.documentElement;
     return el.scrollHeight - el.clientHeight;
   });
 }
@@ -377,9 +377,11 @@ export function capReport(
     reach: number;
     /** Pale slabs (cards, the button, a form's fields): not content that seeds the near-content cap, as in the shader. */
     slabs?: CssRect[];
+    /** `cap` is a floor, as on a light ground: a pixel is over where its luminance is below it. */
+    floor?: boolean;
   },
 ) {
-  return overPixels(page, [plain, lit], args, ([p, q], { rects, scale, ground, cap, reach, slabs }) => {
+  return overPixels(page, [plain, lit], args, ([p, q], { rects, scale, ground, cap, reach, slabs, floor }) => {
     const lin = (c: number) => {
       const v = c / 255;
       return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -435,7 +437,7 @@ export function capReport(
     }
     let checked = 0;
     let over = 0;
-    let worst = 0;
+    let worst = floor ? 1 : 0;
     for (const rect of rects) {
       const x0 = Math.max(0, Math.round(rect.x * scale));
       const x1 = Math.min(p.width, Math.round((rect.x + rect.width) * scale));
@@ -452,8 +454,8 @@ export function capReport(
           if (!isGround || !near[k]) continue;
           checked++;
           const l = lum(q.data, i);
-          if (l > cap) over++;
-          worst = Math.max(worst, l);
+          if (floor ? l < cap : l > cap) over++;
+          worst = floor ? Math.min(worst, l) : Math.max(worst, l);
         }
       }
     }
@@ -511,9 +513,17 @@ export function slabEdgeReport(
   page: Page,
   plain: Buffer,
   lit: Buffer,
-  args: { slabs: CssRect[]; scale: number; ground: [number, number, number]; cap: number; reach: number },
+  args: {
+    slabs: CssRect[];
+    scale: number;
+    ground: [number, number, number];
+    cap: number;
+    reach: number;
+    /** `cap` is a floor, as on a light ground. */
+    floor?: boolean;
+  },
 ) {
-  return overPixels(page, [plain, lit], args, ([p, q], { slabs, scale, ground, cap, reach }) => {
+  return overPixels(page, [plain, lit], args, ([p, q], { slabs, scale, ground, cap, reach, floor }) => {
     const lin = (c: number) => {
       const v = c / 255;
       return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -522,7 +532,7 @@ export function slabEdgeReport(
       0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
     let checked = 0;
     let over = 0;
-    let worst = 0;
+    let worst = floor ? 1 : 0;
     for (const s of slabs) {
       const x0 = Math.max(0, Math.floor((s.x - reach) * scale));
       const x1 = Math.min(p.width, Math.ceil((s.x + s.width + reach) * scale));
@@ -544,8 +554,8 @@ export function slabEdgeReport(
           if (!isGround) continue;
           checked++;
           const l = lum(q.data, i);
-          if (l > cap) over++;
-          worst = Math.max(worst, l);
+          if (floor ? l < cap : l > cap) over++;
+          worst = floor ? Math.min(worst, l) : Math.max(worst, l);
         }
       }
     }

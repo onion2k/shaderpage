@@ -13,6 +13,7 @@ import {
   COUNTS,
   FRAME,
   GROUND,
+  GROUND_MODE,
   LIGHT,
   PAGE,
   PARAMS,
@@ -54,6 +55,7 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
     expect(BOX_COUNT * 4).toBe(layout.fields.boxCount.offset);
     expect(PAGE * 4).toBe(layout.fields.page.offset);
     expect(LIGHT * 4).toBe(layout.fields.light.offset);
+    expect(GROUND_MODE * 4).toBe(layout.fields.ground_mode.offset);
     expect(GROUND * 4).toBe(layout.fields.ground.offset);
     expect(TINT * 4).toBe(layout.fields.tint.offset);
     expect(RIPPLES * 4).toBe(layout.fields.ripples.offset);
@@ -81,6 +83,7 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
         'boxCount',
         'page',
         'light',
+        'ground_mode',
         'ground',
         'tint',
         'ripples',
@@ -318,5 +321,21 @@ describe('packUniforms', () => {
 
   it('refuses a target of the wrong length', () => {
     expect(() => packUniforms(new Float32Array(UNIFORM_FLOATS - 1), { ...values, ripples: [] })).toThrow();
+  });
+
+  it('writes the ground mode from the ground: 0 for a dark one (and for none), 1 for a light one', () => {
+    const target = new Float32Array(UNIFORM_FLOATS).fill(9);
+    packUniforms(target, { ...values, ripples: [], ground: { r: 0.05, g: 0.18, b: 0.23, a: 1 } });
+    expect(target[GROUND_MODE]).toBe(0);
+    packUniforms(target, { ...values, ripples: [], ground: { r: 1, g: 1, b: 1, a: 1 } });
+    expect(target[GROUND_MODE]).toBe(1);
+    packUniforms(target, { ...values, ripples: [] });
+    expect(target[GROUND_MODE]).toBe(0);
+  });
+
+  it('keeps the total size: the mode sits in the padding before the ground', () => {
+    expect(GROUND_MODE).toBe(LIGHT + 2);
+    expect(GROUND_MODE * 4 + 4).toBeLessThanOrEqual(GROUND * 4);
+    expect(UNIFORM_FLOATS).toBe(PARAMS + 8);
   });
 });

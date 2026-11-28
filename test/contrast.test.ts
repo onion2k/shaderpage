@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { mixLight, addLight, contrast, luminance, luminanceCap, parseHex } from './contrast';
+import {
+  mixLight,
+  addLight,
+  contrast,
+  luminance,
+  luminanceCap,
+  parseHex,
+  luminanceFloor,
+  shadeLight,
+} from './contrast';
 
 describe('parseHex', () => {
   it('reads six digits in either case', () => {
@@ -75,5 +84,24 @@ describe('mixLight', () => {
     const g = [12, 47, 58] as const;
     const c = [255, 194, 122] as const;
     expect(luminance(mixLight(g, c, 0.3))).toBeLessThan(luminance(addLight(g, c, 0.3)));
+  });
+});
+
+describe('shadeLight', () => {
+  it('takes (1 - tint) times the amount from each channel, as the shaders do on a light ground, and stops at 0', () => {
+    expect(shadeLight([255, 255, 255], [163, 82, 0], 0.5)).toEqual([209, 168.5, 127.5]);
+    expect(shadeLight([10, 20, 30], [0, 0, 0], 1)).toEqual([0, 0, 0]);
+    expect(shadeLight([200, 200, 200], [255, 255, 255], 1)).toEqual([200, 200, 200]);
+  });
+});
+
+describe('luminanceFloor', () => {
+  it('is the luminance at which the contrast is exactly the ratio, for a darker colour on a lighter ground', () => {
+    const floor = luminanceFloor('#111111', 7);
+    expect((floor + 0.05) / (luminance(parseHex('#111111')) + 0.05)).toBeCloseTo(7, 10);
+  });
+  it('is more than the colour itself, and 0.339 for #111111 at 7:1', () => {
+    expect(luminanceFloor('#111111', 7)).toBeGreaterThan(luminance(parseHex('#111111')));
+    expect(luminanceFloor('#111111', 7)).toBeCloseTo(0.339, 3);
   });
 });

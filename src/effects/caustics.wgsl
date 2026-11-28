@@ -43,6 +43,6 @@ fn net(uv: vec2f, time: f32) -> f32 {
   let d = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
   var k = near_content(LIGHT_FAR_MAX * u.params[0].x * n, LIGHT_NEAR_MAX, d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
-  let lit = min(u.ground.rgb + u.tint.rgb * k, vec3f(1.0));
+  let lit = lay(u.ground.rgb, u.tint.rgb, k);
   return over(c, lit);
 }
