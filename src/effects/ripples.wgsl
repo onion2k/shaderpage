@@ -1,6 +1,7 @@
-// The one shader: draws the page's texture over the whole canvas, pushing it aside along shockwaves and, while
-// the page scrolls, lagging its middle and parting its colours. plans/shader-brochure.md says how each number
-// below was arrived at.
+// Ripples: draws the page's texture over the whole canvas, pushing it aside along shockwaves and, while the page
+// scrolls, lagging its middle and parting its colours. plans/shader-brochure.md says how each number below was
+// arrived at. Joined after common.wgsl, which holds the uniforms, the bindings and the vertex shader. The page is
+// drawn with its own ground here, so the texture is opaque and the ground helpers are not used.
 
 // How long a ripple lives, seconds. Equal to RIPPLE_LIFE in ripples.ts: a test holds them so.
 const LIFE = 2.2;
@@ -16,28 +17,6 @@ const PUSH = 22.0;
 const LAG = 0.04;
 // How far the red and blue parts split at full scroll, CSS pixels.
 const FRINGE = 8.0;
-
-struct U {
-  res: vec2f,      // canvas grid, in device pixels
-  time: f32,
-  count: f32,
-  scale: f32,      // device pixels per CSS pixel
-  scroll: f32,     // -1..1, from scroll speed
-  ripples: array<vec4f, 8>,   // x, y as 0..1 of the canvas, start time, strength
-};
-@group(0) @binding(0) var tex: texture_2d<f32>;
-@group(0) @binding(1) var smp: sampler;
-@group(0) @binding(2) var<uniform> u: U;
-
-struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
-
-@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
-  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-  var o: V;
-  o.pos = vec4f(p[i], 0.0, 1.0);
-  o.uv = vec2f(p[i].x * 0.5 + 0.5, 0.5 - p[i].y * 0.5);
-  return o;
-}
 
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let px = v.uv * u.res;

@@ -26,6 +26,16 @@
         </nav>
         <button id="effects" class="quiet" type="button" aria-describedby="effects-note" hidden>Effects: off</button>
         <span id="effects-note" class="note" hidden></span>
+        <div id="menu" class="menu" hidden>
+          <button id="menu-button" class="quiet" type="button" aria-expanded="false" aria-controls="menu-panel">
+            Effect: Ripples
+          </button>
+          <div id="menu-panel" class="panel" hidden>
+            <fieldset>
+              <legend>Effect</legend>
+            </fieldset>
+          </div>
+        </div>
       </header>
 
       <main id="content" tabindex="-1">
@@ -33,8 +43,8 @@
           <h1 id="hero-title">This whole page is drawn by a shader.</h1>
           <p class="lede">
             The browser lays this page out as ordinary HTML, hands its pixels to the graphics card, and a WebGPU shader
-            draws them. Move the pointer, press anywhere, or scroll, and the page ripples. Underneath, it is still a web
-            page.
+            draws them. Move the pointer, press anywhere, or scroll, and the page ripples. Pick another effect at the
+            top for light, weather, fire or water. Underneath, it is still a web page.
           </p>
           <a class="button" href="#how">See how it works</a>
         </section>
@@ -62,8 +72,8 @@
             <li class="card">
               <h3>A shader draws the texture.</h3>
               <p>
-                The shader decides where each pixel lands. Here it pushes them aside along shockwaves that spread from
-                the pointer, and stretches them while you scroll.
+                The shader decides what each pixel shows. It can push them aside along a shockwave, light the ground
+                behind the words, or let snow and water settle on the page's own shapes.
               </p>
             </li>
           </ol>
@@ -108,20 +118,34 @@
             <summary>Does the effect move what I can click?</summary>
             <p>
               No. Clicks land where the page was laid out. As a shockwave passes, it pushes what you see aside by up to
-              22 pixels for a moment, and it is gone in about two seconds.
+              22 pixels for a moment, and it is gone in about two seconds. Rain on the glass bends what is under a drop
+              by up to 6 pixels. The other effects draw around the page's content and leave it where it is.
             </p>
           </details>
           <details>
             <summary>Is the page redrawn all the time?</summary>
             <p>
-              No. It is handed to the graphics card only when it changes, and frames are drawn only while something is
-              moving. At rest it draws nothing.
-              <strong>Measured here:</strong> no frames and no uploads over 600 ms at rest.
+              With Ripples, no. The page is handed to the graphics card only when it changes, and frames are drawn only
+              while something is moving. At rest it draws nothing.
+              <strong>Measured here:</strong> no frames and no uploads over 600 ms at rest. The other effects are always
+              moving, so they draw every frame while they are chosen, but the page itself is still handed over only when
+              it changes.
             </p>
           </details>
           <details>
             <summary>What if I would rather it kept still?</summary>
-            <p>Use the effects control at the top. Where your system asks for reduced motion, effects start off.</p>
+            <p>
+              Use the effects control at the top. Where your system asks for reduced motion, effects start off. The
+              Effect menu beside it chooses which effect runs, and choosing one turns effects on.
+            </p>
+          </details>
+          <details>
+            <summary>Where does the water come from?</summary>
+            <p>
+              It is the liquid from Aquaclysm, a game by the same author: particles on the graphics card, counted into a
+              grid, pushed apart where they crowd and pulled down. Here the page's own text and boxes are the walls it
+              runs over.
+            </p>
           </details>
         </section>
 

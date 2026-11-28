@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, luminance, parseHex } from './contrast';
+import { mixLight, addLight, contrast, luminance, luminanceCap, parseHex } from './contrast';
 
 describe('parseHex', () => {
   it('reads six digits in either case', () => {
@@ -40,5 +40,40 @@ describe('contrast, on pairs whose ratio is known', () => {
   });
   it('takes fractional channels, as a brightened colour has', () => {
     expect(contrast([119.5, 119.5, 119.5], '#ffffff')).toBeGreaterThan(contrast('#777777', '#ffffff') - 0.05);
+  });
+});
+
+describe('luminanceCap', () => {
+  it('is the brightest a background can be and still hold the ratio: white at 7:1 is 0.1', () => {
+    expect(luminanceCap('#ffffff', 7)).toBeCloseTo(0.1, 10);
+    expect(luminanceCap('#000000', 7)).toBeLessThan(0);
+  });
+  it('is the luminance at which the contrast is exactly the ratio', () => {
+    const cap = luminanceCap('#b9d8d6', 7);
+    expect((luminance(parseHex('#b9d8d6')) + 0.05) / (cap + 0.05)).toBeCloseTo(7, 10);
+  });
+  it('is lower for a lower ratio asked of a dimmer colour', () => {
+    expect(luminanceCap('#4f8c99', 3)).toBeLessThan(luminanceCap('#eaf6f4', 7));
+  });
+});
+
+describe('addLight', () => {
+  it('adds the tint, scaled, to each channel, and stops at 255', () => {
+    expect(addLight([10, 20, 30], [100, 200, 255], 0.5)).toEqual([60, 120, 157.5]);
+    expect(addLight([200, 200, 200], [255, 255, 255], 1)).toEqual([255, 255, 255]);
+    expect(addLight([10, 20, 30], [255, 255, 255], 0)).toEqual([10, 20, 30]);
+  });
+});
+
+describe('mixLight', () => {
+  it('lays a colour over a ground by an amount: none leaves the ground, all is the colour', () => {
+    expect(mixLight([10, 20, 30], [110, 220, 130], 0)).toEqual([10, 20, 30]);
+    expect(mixLight([10, 20, 30], [110, 220, 130], 1)).toEqual([110, 220, 130]);
+    expect(mixLight([10, 20, 30], [110, 220, 130], 0.25)).toEqual([35, 70, 55]);
+  });
+  it('is never brighter than adding the same amount of the colour', () => {
+    const g = [12, 47, 58] as const;
+    const c = [255, 194, 122] as const;
+    expect(luminance(mixLight(g, c, 0.3))).toBeLessThan(luminance(addLight(g, c, 0.3)));
   });
 });

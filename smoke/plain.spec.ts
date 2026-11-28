@@ -80,7 +80,7 @@ test.describe('with script off', () => {
 
   test('every link and button is at least 44 by 44 CSS px, except links inside a sentence', async ({ page }) => {
     const small = await page
-      .locator('nav a, header button:not([hidden]), summary, a.button, footer li a')
+      .locator('nav a, header button:not([hidden], [hidden] *), summary, a.button, footer li a')
       .evaluateAll((els) =>
         els
           .map((e) => {

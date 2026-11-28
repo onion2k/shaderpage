@@ -1,12 +1,12 @@
 {
-  "writtenOn": "2026-11-27",
+  "writtenOn": "2026-11-28",
   "scenes": {
     "scroll": {
       "frames": 120,
-      "medianMs": 0.3,
-      "p95Ms": 0.4,
+      "medianMs": 0.4,
+      "p95Ms": 0.5,
       "uploadsPerFrame": 0.9917,
-      "drawsPerFrame": 1.975,
+      "drawsPerFrame": 1.9833,
       "ripplesAtEnd": 0
     },
     "shockwaves": {
@@ -20,16 +20,16 @@
     "both": {
       "frames": 120,
       "medianMs": 0.3,
-      "p95Ms": 0.4,
-      "uploadsPerFrame": 0.9917,
-      "drawsPerFrame": 1.9917,
+      "p95Ms": 0.5,
+      "uploadsPerFrame": 1,
+      "drawsPerFrame": 2.0083,
       "ripplesAtEnd": 8
     }
   },
   "download": {
-    "rawBytes": 29892,
-    "gzipBytes": 11544,
-    "budgetRawBytes": 32882,
-    "budgetGzipBytes": 12699
+    "rawBytes": 111923,
+    "gzipBytes": 37024,
+    "budgetRawBytes": 123116,
+    "budgetGzipBytes": 40727
   }
 }

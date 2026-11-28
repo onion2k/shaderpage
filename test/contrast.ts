@@ -28,3 +28,27 @@ export function contrast(a: Rgb | string, b: Rgb | string): number {
   const lb = luminance(typeof b === 'string' ? parseHex(b) : b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
+
+/**
+ * The brightest luminance a background can have for `fg` to hold `min`:1 against it. Solved from the definition of
+ * the ratio: (Lfg + 0.05) / (Lbg + 0.05) = min. Negative where even black will not do.
+ */
+export function luminanceCap(fg: Rgb | string, min: number): number {
+  return (luminance(typeof fg === 'string' ? parseHex(fg) : fg) + 0.05) / min - 0.05;
+}
+
+/**
+ * A ground with light of a colour laid on it, the way the shaders lay it: the tint, times how bright, added to each
+ * channel of the ground as the stored (sRGB) numbers, and stopped at 255.
+ */
+export function addLight(ground: Rgb, tint: Rgb, amount: number): Rgb {
+  return [0, 1, 2].map((i) => Math.min(255, ground[i] + tint[i] * amount)) as unknown as Rgb;
+}
+
+/**
+ * A ground with a colour laid over it, the way the shaders that lay a colour (not add one) do: each channel is the ground's
+ * and the colour's, mixed by `amount`, as the stored (sRGB) numbers.
+ */
+export function mixLight(ground: Rgb, colour: Rgb, amount: number): Rgb {
+  return [0, 1, 2].map((i) => ground[i] * (1 - amount) + colour[i] * amount) as unknown as Rgb;
+}

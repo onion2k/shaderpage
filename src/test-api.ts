@@ -4,6 +4,8 @@
 // the real ones and `step` is not offered. Without `?test` none of it exists and time is real. This is why a picture
 // taken here is the same every run.
 import type { heldClock } from './clock';
+import type { Block } from './effects/boxes';
+import type { EffectId } from './effects/catalog';
 import type { FrameResult } from './effects/frame';
 import type { Work } from './timings';
 
@@ -20,6 +22,32 @@ export interface SiteState {
   /** The canvas grid in device pixels while wrapped, else [0, 0]. */
   grid: [number, number];
   sizedBy: 'device-pixel box' | 'pixel ratio' | null;
+  /** The effect now drawn while wrapped, else the one chosen. */
+  effect: EffectId;
+  /** Effects whose pipeline would not build, with why. */
+  failed: Partial<Record<EffectId, string>>;
+  /** How many blocks were measured. */
+  blocks: number;
+  /** The clock's seconds. */
+  time: number;
+  /** Every web, in page coordinates, and whether it is torn and not yet whole again. */
+  webs: {
+    kind: 'fan' | 'bridge';
+    x: number;
+    y: number;
+    sx: 1 | -1;
+    sy: 1 | -1;
+    width: number;
+    height: number;
+    radius: number;
+    torn: boolean;
+  }[];
+}
+
+/** What `light` hands back: whether the light is held, and the neon tubes in view as they are drawn, in view coordinates. */
+export interface LightHold {
+  held: boolean;
+  tubes: { x1: number; y1: number; x2: number; y2: number; level: number; cool: number }[];
 }
 
 /** What main.ts hands over: the held clock, the frame decision, a draw, and the page's own on and off. */
@@ -29,6 +57,13 @@ export interface SiteHooks {
   render(): void;
   state(): SiteState;
   effects(on: boolean): Promise<void>;
+  effect(id: EffectId): Promise<void>;
+  blocks(): Block[];
+  light(point: { x: number; y: number } | null): LightHold;
+  halo(points: [number, number][], which?: 'all' | 'text'): Promise<number[] | null>;
+  gust(point: { x: number; y: number } | null): void;
+  pour(point: { x: number; y: number } | null): void;
+  read(request: unknown): Promise<unknown>;
   loseDevice(): void;
   timings(): Work[];
 }
@@ -60,6 +95,27 @@ export function installTestApi(hooks: SiteHooks): void {
     },
     state: () => hooks.state(),
     effects: (on: boolean) => hooks.effects(on),
+    /** Chooses an effect as the menu does, and resolves once it is the one drawn (or has failed to build). */
+    effect: (id: EffectId) => hooks.effect(id),
+    /** The blocks as last measured, in page coordinates. */
+    blocks: () => hooks.blocks(),
+    /**
+     * Holds the godray light at a point, CSS pixels from the canvas's corner, and every neon tube at its brightest,
+     * for a test of the brightest the page gets. With no point it lets go. Returns the neon tubes in view as drawn.
+     */
+    light: (x?: number, y?: number) => hooks.light(x === undefined || y === undefined ? null : { x, y }),
+    /** The distance field's value at each point, CSS px to the nearest solid pixel (up to 48), points in CSS px from the canvas's corner; null where none is made. */
+    halo: (points: [number, number][], which?: 'all' | 'text') => hooks.halo(points, which),
+    /** Holds a gust of smoke at a point (CSS pixels from the canvas's corner), blown every step; with no point it lets go. */
+    gust: (x?: number, y?: number) => hooks.gust(x === undefined || y === undefined ? null : { x, y }),
+    /** The smoke's density over a box (CSS pixels of the view), read back from the GPU: `{ sum, max, cells, mean }`. */
+    /** Holds the pointer's pour at a point (CSS pixels from the canvas's corner), as if the button were held there; with no point it lets go. */
+    pour: (x?: number, y?: number) => hooks.pour(x === undefined || y === undefined ? null : { x, y }),
+    /** The water pool counted on the GPU, and the particles in each rectangle of the view (CSS pixels): see `Census`. */
+    water: (rects: { x: number; y: number; width: number; height: number }[]) => hooks.read({ rects }),
+    /** The snow read back from the GPU: for each rectangle of the view (CSS pixels) the flakes settled in it (still for 0.5 s), and the flakes in all. */
+    snow: (rects: { x: number; y: number; width: number; height: number }[]) => hooks.read({ rects }),
+    smoke: (box: { x: number; y: number; width: number; height: number }) => hooks.read({ box }),
     loseDevice: () => hooks.loseDevice(),
     /** Milliseconds of script in the paint handler and in the loop's tick, the last `TIMINGS_KEPT` of them. */
     timings: () => hooks.timings(),
