@@ -1,13 +1,14 @@
 // Rain on the glass: drops gather on the screen in front of the page, bend the page beneath them, and now and then run
 // down in trails. All of it is hashed from the cell a drop is in and the time, with no state, so a stepped test sees the
-// same rain every run. It moves pixels, by at most MAX_SHIFT CSS pixels, and is the only effect that bends text. The page
+// same rain every run. It moves pixels, by at most the Bend setting (6 CSS pixels at the most), and is the only effect that bends text. The page
 // is drawn with its own ground here (the container paints it), so the texture is opaque and no mask is used.
 //
 // It rains in showers: drops fall for SHOWER seconds of each CYCLE and then the glass dries, so that the last drop has
 // dried a few seconds before the next shower begins, and the picture is still for that while.
 
-// The most a pixel is bent, CSS pixels, however many drops overlap there. Held to 6 by test/rain.test.ts.
-const MAX_SHIFT = 6.0;
+// The settings (settings.ts) are in u.params[0]: x is the cut a drop's hash must be under to exist (the share of places that
+// hold a drop), y scales a drop's radius, and z is the most a pixel is bent, CSS pixels, however many drops overlap there:
+// the setting stops at 6, and test/rain.test.ts holds it.
 // A drop's biggest and smallest radius, CSS pixels, and how far a drop's lens turns the page over: a pixel is drawn
 // from the opposite side of the drop's middle, at 1 / FLIP of the distance (so, magnified, and flipped). Past 6 CSS
 // px of bend the sum is clamped, so on a big drop the flip holds in its middle and the rest is carried at 6.
@@ -32,12 +33,12 @@ struct Bend { shift: vec2f, rim: f32, glint: f32, wet: f32 };
 
 fn add_drop(pc: vec2f, cell: vec2f, cycle: f32, t: f32, bend: ptr<function, Bend>) {
   let k = cycle * 8.0;
-  if (hash(cell, k + 1.0) > 0.6) { return; }
+  if (hash(cell, k + 1.0) > u.params[0].x) { return; }
   let spawn = hash(cell, k + 2.0) * SHOWER;
   let life = LIFE_MIN + hash(cell, k + 3.0) * LIFE_VAR;
   let age = t - spawn;
   if (age < 0.0 || age > life) { return; }
-  let r0 = mix(R_MIN, R_MAX, pow(hash(cell, k + 4.0), 1.5));
+  let r0 = mix(R_MIN, R_MAX, pow(hash(cell, k + 4.0), 1.5)) * u.params[0].y;
   let home = (cell + vec2f(0.22 + 0.56 * hash(cell, k + 5.0), 0.22 + 0.56 * hash(cell, k + 6.0))) * CELL;
   let runner = hash(cell, k + 7.0) < RUNNERS;
 
@@ -89,9 +90,9 @@ fn add_drop(pc: vec2f, cell: vec2f, cycle: f32, t: f32, bend: ptr<function, Bend
       add_drop(pc, here + vec2f(f32(dx), f32(dy)), cycle, t, &bend);
     }
   }
-  // However many drops overlap, no pixel is bent further than MAX_SHIFT.
+  // However many drops overlap, no pixel is bent further than the setting's most (6 at the highest).
   let len = length(bend.shift);
-  if (len > MAX_SHIFT) { bend.shift *= MAX_SHIFT / len; }
+  if (len > u.params[0].z) { bend.shift *= u.params[0].z / len; }
 
   let c = textureSampleLevel(tex, smp, (px + bend.shift * u.scale) / u.res, 0.0);
   // The glint and the wet streak are the page's text colour (the effect's tint) laid over what shows; the rim darkens it.

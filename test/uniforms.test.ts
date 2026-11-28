@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAX_BOXES, MAX_TUBES, MAX_WEBS } from '../src/effects/boxes';
 import { EFFECTS } from '../src/effects/catalog';
-import { MAX_RIPPLES, RIPPLE_LIFE } from '../src/effects/ripples';
+import { MAX_RIPPLES } from '../src/effects/ripples';
+import { PARAM_FLOATS } from '../src/effects/settings';
 import {
   BOXES,
   BOX_COUNT,
@@ -14,6 +15,7 @@ import {
   GROUND,
   LIGHT,
   PAGE,
+  PARAMS,
   POINTER,
   RES,
   RIPPLES,
@@ -63,6 +65,7 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
     expect(WEB_A * 4).toBe(layout.fields.webA.offset);
     expect(WEB_B * 4).toBe(layout.fields.webB.offset);
     expect(BOX_KINDS * 4).toBe(layout.fields.boxKinds.offset);
+    expect(PARAMS * 4).toBe(layout.fields.params.offset);
   });
 
   it('has every field in the struct accounted for, and no field in the script that the struct lacks', () => {
@@ -89,6 +92,7 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
         'webA',
         'webB',
         'boxKinds',
+        'params',
       ].sort(),
     );
   });
@@ -131,8 +135,23 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
     expect(structLayout(`${common}\n${read('halo.wgsl')}`, 'U').size).toBe(UNIFORM_FLOATS * 4);
   });
 
-  it("agrees with the ripple shader's own life constant", () => {
-    expect(read('ripples.wgsl')).toMatch(new RegExp(`const\\s+LIFE\\s*(:\\s*f32)?\\s*=\\s*${RIPPLE_LIFE}\\s*;`));
+  it('ends with `params`, two vec4f, the floats settings.ts hands each draw shader (criterion 11)', () => {
+    expect(layout.fields.params.size).toBe(PARAM_FLOATS * 4);
+    expect(common).toMatch(new RegExp(`params:\\s*array<vec4f,\\s*${PARAM_FLOATS / 4}>`));
+    expect(PARAMS + PARAM_FLOATS).toBe(UNIFORM_FLOATS);
+  });
+
+  it('has the ripple life from the setting alone: the shader no longer carries its own copy', () => {
+    expect(read('ripples.wgsl')).not.toMatch(/const\s+LIFE\b/);
+    expect(read('ripples.wgsl')).toMatch(/u\.params\[0\]\.z/);
+  });
+
+  it('packs params at its offset', () => {
+    const target = new Float32Array(UNIFORM_FLOATS);
+    packUniforms(target, { ...values, ripples: [], params: [1, 2, 3, 4, 5, 6, 7, 8] });
+    expect(Array.from(target.slice(PARAMS, PARAMS + 8))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    packUniforms(target, { ...values, ripples: [] });
+    expect(Array.from(target.slice(PARAMS, PARAMS + 8))).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });
 
@@ -196,7 +215,7 @@ describe('packUniforms', () => {
       ],
     });
     expect(Array.from(target.subarray(BOX_KINDS, BOX_KINDS + 8))).toEqual([1, 7, 2, 6, 5, 0, 0, 0]);
-    expect(UNIFORM_FLOATS).toBe(BOX_KINDS + MAX_BOXES);
+    expect(UNIFORM_FLOATS).toBe(BOX_KINDS + MAX_BOXES + PARAM_FLOATS);
   });
 
   it('writes the tubes, the webs, the second tint and their counts where the layout says', () => {

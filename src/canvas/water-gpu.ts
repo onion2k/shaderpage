@@ -4,6 +4,8 @@
 // effect is, and made again at a new grid size, when the water is lost and the pool is poured again from the start.
 // water.wgsl draws the density grid it holds. The passes are Aquaclysm's, cut down: see water-step.wgsl.
 import {
+  GRAVITY,
+  VISCOSITY,
   CELL,
   CENSUS_RECTS,
   REST,
@@ -28,6 +30,9 @@ import {
   type Solid,
   type ViewSize,
 } from './sim-gpu';
+
+/** The Flow and Thickness settings as the Sim struct holds them. */
+const lookOf = (plan: WaterPlan) => ({ gravity: GRAVITY * plan.flow, visc: plan.thickness });
 
 const SLOT = 256;
 /** Steps encoded and submitted together: this many times the substeps is the slots a chunk uses. */
@@ -191,6 +196,7 @@ export const waterKit: SimKit = {
           frame: 0,
           shift: plan.shift,
           pour: pouring,
+          ...lookOf(plan),
         });
         device.queue.writeBuffer(sim, 0, data);
         const encoder = device.createCommandEncoder();
@@ -214,6 +220,7 @@ export const waterKit: SimKit = {
             frame: (plan.first + start) * SUBSTEPS + s,
             shift: { x: 0, y: 0 },
             pour: pouring,
+            ...lookOf(plan),
           });
         }
         device.queue.writeBuffer(sim, 0, data);
@@ -242,8 +249,8 @@ export const waterKit: SimKit = {
 
       fit(v: ViewSize) {
         const g = waterGrid(v.cssWidth, v.cssHeight, env.maxSide);
-        if (g.width !== grid.width || g.height !== grid.height)
-          build(g.width, g.height, poolFor(v.cssWidth, v.cssHeight));
+        const pool = poolFor(v.cssWidth, v.cssHeight, v.amount);
+        if (g.width !== grid.width || g.height !== grid.height || pool !== count) build(g.width, g.height, pool);
       },
 
       derive(encoder, pageGroup) {
@@ -266,6 +273,8 @@ export const waterKit: SimKit = {
           frame: pourFrame,
           shift: { x: 0, y: 0 },
           pour: false,
+          gravity: GRAVITY,
+          visc: VISCOSITY,
         });
         device.queue.writeBuffer(sim, 0, data);
         const boxes = new Float32Array(CENSUS_RECTS * 4);

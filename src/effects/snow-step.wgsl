@@ -37,6 +37,8 @@ struct Sim {
   brushes: u32,     // brush points to knock with, this step
   radius: f32,      // the brush's, CSS pixels
   gust: f32,        // a gust held by a test, CSS px a second, signed; 0 for none
+  size: f32,        // the Size setting: scales every flake's radius (1 at the default)
+  wind: f32,        // the Wind setting: scales the whole wind (1 at the default)
   pointer: vec4f,   // where the pointer is (CSS pixels from the view's corner) and its velocity, CSS px a second
 };
 @group(0) @binding(0) var<uniform> sim: Sim;
@@ -166,7 +168,7 @@ fn wind_at(p: vec2f, t: f32) -> vec2f {
     swirl += vec2f(d.y, -d.x) * c;
   }
   let spread = 1.0 + GUST_SPREAD * sin(0.021 * p.x + 0.013 * p.y - 0.7 * t);
-  return breeze + vec2f(level * spread, 0.0) + swirl;
+  return (breeze + vec2f(level * spread, 0.0) + swirl) * sim.wind;
 }
 
 // The wind the pointer makes at a place: along its velocity, fading to nothing POINTER_REACH px away.
@@ -198,7 +200,7 @@ fn restarted(old: Flake, i: u32) -> Flake {
   var f = old;
   f.gen = old.gen + 1u;
   let a = i * 2654435761u + f.gen * 40503u;
-  f.pos = vec2f(chance(a, 11u) * sim.view.x, -f.radius - 40.0 * chance(a, 12u));
+  f.pos = vec2f(chance(a, 11u) * sim.view.x, -f.radius * sim.size - 40.0 * chance(a, 12u));
   f.kick = vec2f(0.0);
   f.vel = vec2f(0.0);
   f.timer = 0.0;
@@ -212,7 +214,7 @@ fn update(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
   if (i >= sim.count) { return; }
   var f = flakes[i];
-  let r = f.radius;
+  let r = f.radius * sim.size;
 
   if (f.mode == 0u) {
     // Falling: the wind, with a lag that grows with the flake's size, the sway, the wander and (after a knock) the throw.

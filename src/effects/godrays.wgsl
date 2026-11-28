@@ -14,10 +14,9 @@ const LIGHT_FAR_MAX = 0.55;
 const SLAB_NEAR_MAX = 0.37;
 // Samples marched from each pixel to the light.
 const SAMPLES = 48;
-// The share of the light one fully solid sample takes away.
-const SHADOW = 0.32;
-// How far the rays carry, CSS pixels: the distance at which they are half as bright.
-const REACH = 640.0;
+// The settings (settings.ts) are in u.params[0]: x scales the light's brightness (the caps below still apply last), y is the
+// share of the light one fully solid sample takes away, z is how far the rays carry, CSS pixels: the distance at which
+// they are half as bright.
 // How wide the light's own glow is, CSS pixels.
 const GLOW = 120.0;
 
@@ -41,7 +40,8 @@ fn letter(d: f32) -> f32 {
   let s = 0.5 * sin(a * 19.0 + u.time * 0.11) + 0.3 * sin(a * 33.0 - u.time * 0.07 + 1.3)
         + 0.2 * sin(a * 53.0 + u.time * 0.05 + 4.0);
   let shaft = smoothstep(-0.55, 0.8, s);
-  let fall = 1.0 / (1.0 + (d / REACH) * (d / REACH));
+  let reach = u.params[0].z;
+  let fall = 1.0 / (1.0 + (d / reach) * (d / reach));
   let rays = (0.35 + 0.65 * shaft) * fall;
   let glow = exp(-d / GLOW);
 
@@ -52,11 +52,11 @@ fn letter(d: f32) -> f32 {
     let f = (f32(i) + start) / f32(SAMPLES);
     let q = mix(px, light, f * 0.97);
     let o = letter(textureSampleLevel(halo, smp, q / u.res, 0.0).r * FIELD_MAX);
-    through *= 1.0 - SHADOW * o;
+    through *= 1.0 - u.params[0].y * o;
     if (through < 0.01) { break; }
   }
 
-  let k = near_slab(LIGHT_FAR_MAX * (rays + glow) * through, SLAB_NEAR_MAX, slab_distance(px / u.scale));
+  let k = near_slab(LIGHT_FAR_MAX * u.params[0].x * (rays + glow) * through, SLAB_NEAR_MAX, slab_distance(px / u.scale));
   let lit = min(u.ground.rgb + u.tint.rgb * k, vec3f(1.0));
   return over(c, lit);
 }

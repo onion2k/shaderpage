@@ -68,9 +68,10 @@ function hash(a: number, b: number): number {
 /**
  * How lit tube `index` is `t` seconds after neon was chosen, 0 to NEON_BRIGHTEST. Tubes come on one after another,
  * each flickering as it strikes (lit at once, then dark, then catching and failing until it holds), then hum with a
- * slight wander, and now and then stutter: a few quick dips.
+ * slight wander, and now and then stutter: a few quick dips. `flicker` is the Flicker setting: how often they stutter
+ * (1 as it was, 0 never, 2 twice as often).
  */
-export function neonLevel(index: number, t: number): number {
+export function neonLevel(index: number, t: number, flicker = 1): number {
   const age = t - index * NEON_STAGGER;
   if (age <= 0) return 0;
   if (age < NEON_FLICKER) {
@@ -90,9 +91,10 @@ export function neonLevel(index: number, t: number): number {
     0.03 * Math.sin(2 * Math.PI * (7.1 * age + index));
   if (age < 4) return hum;
   const u = age + index * 2.3;
-  const window = Math.floor(u / STUTTER_EVERY);
-  const within = u - window * STUTTER_EVERY;
-  if (within < STUTTER_FOR && hash(index + 11, window) < 0.6) {
+  const every = flicker > 0 ? STUTTER_EVERY / flicker : Infinity;
+  const window = Math.floor(u / every);
+  const within = u - window * every;
+  if (flicker > 0 && within < STUTTER_FOR && hash(index + 11, window) < 0.6) {
     return Math.floor(within / 0.05) % 2 === 0 ? 0.15 : 0.7;
   }
   return Math.min(NEON_BRIGHTEST, hum);

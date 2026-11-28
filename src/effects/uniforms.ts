@@ -37,7 +37,9 @@ export const WEB_FLOATS = 4;
 export const WEB_B = WEB_A + MAX_WEBS * WEB_FLOATS;
 /** The kind of each box (boxes.ts's BOX_KINDS), one float each, so four to a vec4f. */
 export const BOX_KINDS = WEB_B + MAX_WEBS * WEB_FLOATS;
-export const UNIFORM_FLOATS = BOX_KINDS + MAX_BOXES;
+/** The drawn effect's settings, two vec4f (settings.ts's PARAM_FLOATS floats, each in the slot its setting names). */
+export const PARAMS = BOX_KINDS + MAX_BOXES;
+export const UNIFORM_FLOATS = PARAMS + 8;
 
 /** A neon tube as the shader is given it: where it runs (page coordinates, CSS pixels) and how lit it is. */
 export interface TubeValue {
@@ -90,6 +92,8 @@ export interface UniformValues {
   boxes?: readonly (BoxValue | (Pick<BoxValue, 'x' | 'y' | 'width' | 'height'> & { kind?: number }))[];
   tubes?: readonly TubeValue[];
   webs?: readonly WebValue[];
+  /** The drawn effect's settings as `paramsFor` makes them; 0s where none. */
+  params?: ArrayLike<number>;
 }
 
 function colour(target: Float32Array, at: number, c: Colour): void {
@@ -139,6 +143,7 @@ export function packUniforms(target: Float32Array, values: UniformValues): void 
     target[at + 3] = boxes[i].height;
     target[BOX_KINDS + i] = boxes[i].kind ?? 0;
   }
+  for (let i = 0; i < 8; i++) target[PARAMS + i] = values.params?.[i] ?? 0;
   const tubes = (values.tubes ?? []).slice(0, MAX_TUBES);
   const webs = (values.webs ?? []).slice(0, MAX_WEBS);
   target[COUNTS] = webs.length;

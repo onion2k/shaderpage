@@ -121,6 +121,15 @@ describe('neonLevel', () => {
     }
   });
 
+  it('stutters as often as the Flicker setting says: never at 0, twice as often at 2, as before at 1', () => {
+    const times = range(8, 308, 0.01);
+    const dips = (flicker?: number) => times.filter((t) => neonLevel(0, t, flicker) < 0.5).length;
+    expect(dips(0)).toBe(0);
+    expect(dips(1)).toBe(dips());
+    for (const t of times.slice(0, 3000)) expect(neonLevel(0, t, 1)).toBe(neonLevel(0, t));
+    expect(dips(2)).toBeGreaterThan(dips(1) * 1.4);
+  });
+
   it('stays between 0 and the brightest, and is a function of its two numbers', () => {
     for (let i = 0; i < 6; i++) {
       for (const t of range(0, 60, 0.37)) {

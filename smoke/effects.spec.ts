@@ -120,7 +120,7 @@ test.describe('criterion 1: the menu', () => {
     await radio(page, 'neon').locator('xpath=ancestor::label').click();
     await waitForEffect(page, 'neon');
     await expect(panel(page)).toBeVisible();
-    await page.mouse.click(1100, 640);
+    await page.mouse.click(400, 640);
     await expect(panel(page)).toBeHidden();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('menu-button');
     // Clicking the button again closes it too, and Tab walks on from it.

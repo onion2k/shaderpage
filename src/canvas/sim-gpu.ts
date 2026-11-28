@@ -16,6 +16,8 @@ export interface ViewSize {
   cssHeight: number;
   width: number;
   height: number;
+  /** The Flakes or the Amount setting (for a 1280 by 800 view) of the effect fitted, or undefined for today's number. */
+  amount?: number;
 }
 
 export interface SimEnv {

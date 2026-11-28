@@ -6,16 +6,14 @@
 
 // Radial threads the quarter is split into (so there are one more thread than sectors, two of them along the blocks).
 const SECTORS = 6.0;
-// How far apart the turns of the spiral are, CSS pixels, measured along the middle of a sector.
-const PITCH = 13.0;
+// The settings (settings.ts) are in u.params[0]: x is the most a thread covers the ground with the web's colour, and y how far
+// apart the turns of the spiral are, CSS pixels, measured along the middle of a sector.
 // How wide a thread is, CSS pixels.
 const THREAD = 0.55;
 // How far a rung sags towards the corner in the middle of a sector, CSS pixels.
 const DROOP = 3.0;
 // How far a tearing web falls at the end of the tear, CSS pixels (at its outer edge).
 const FALL = 38.0;
-// The most a thread covers the ground with the web's colour.
-const STRENGTH = 0.6;
 // The empty middle near the corner, CSS pixels.
 const HUB = 10.0;
 const HALF_PI = 1.5707963267948966;
@@ -55,6 +53,7 @@ fn web(pp: vec2f, i: i32) -> f32 {
   if (b.x == 0.0) { return bridge(pp, a, b); }
   let signs = b.xy;
   let radius = a.z;
+  let pitch = u.params[0].y;
   // A slow sway: threads far from the corner stir a little in a draught, a CSS pixel or so.
   let r00 = length(pp - a.xy) / max(radius, 1.0);
   let sway = vec2f(sin(u.time * 0.9 + a.w * 31.0), cos(u.time * 0.7 + a.w * 17.0)) * 1.1 * min(r00, 1.0);
@@ -85,10 +84,10 @@ fn web(pp: vec2f, i: i32) -> f32 {
   // The spiral: rungs across each sector, turning outward by one pitch for each full turn of the sectors.
   let mid = 0.5 * (t0 + t1);
   let along = rho * cos(phi - mid);
-  let turn = (j + local) / SECTORS * PITCH;
-  let drooped = along + DROOP * sin(3.14159265 * local) - turn - a.w * PITCH;
-  let m = fract(drooped / PITCH);
-  let dRung = min(m, 1.0 - m) * PITCH;
+  let turn = (j + local) / SECTORS * pitch;
+  let drooped = along + DROOP * sin(3.14159265 * local) - turn - a.w * pitch;
+  let m = fract(drooped / pitch);
+  let dRung = min(m, 1.0 - m) * pitch;
 
   let aa = 0.7 / u.scale;
   let thread = (1.0 - smoothstep(THREAD - aa, THREAD + aa, dThread)) * edge;
@@ -110,6 +109,6 @@ fn web(pp: vec2f, i: i32) -> f32 {
   for (var i = 0; i < n; i++) {
     cover = max(cover, web(pp, i));
   }
-  let base = mix(u.ground.rgb, u.tint.rgb, cover * STRENGTH);
+  let base = mix(u.ground.rgb, u.tint.rgb, cover * u.params[0].x);
   return over(c, base);
 }

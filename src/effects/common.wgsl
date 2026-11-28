@@ -24,6 +24,7 @@ struct U {
   webA: array<vec4f, 16>,     // x, y of the corner (page, CSS pixels), the radius drawn out to, a seed
   webB: array<vec4f, 16>,     // the quarter it fans into as signs, how much is drawn 0..1, how far it has sagged 0..1
   boxKinds: array<vec4f, 16>, // what each box is (BOX_KINDS in src/effects/boxes.ts), four to a vec4f
+  params: array<vec4f, 2>,    // the drawn effect's settings (src/effects/settings.ts says which slot each is), x y z w of each
 };
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;

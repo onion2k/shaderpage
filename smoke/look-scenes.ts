@@ -125,6 +125,18 @@ const menuOpen = async (page: Page) => {
   expect((await state(page)).ripples).toBe(0);
 };
 
+/** The menu open on Snow, so that its settings show under the radios: the effect is chosen, the panel opened and the snow left to fall. */
+const snowSettingsOpen = async (page: Page) => {
+  await open(page);
+  await choose(page, 'snow');
+  await page.locator('#menu-button').click();
+  await expect(page.locator('#menu-panel')).toBeVisible();
+  await expect(page.locator('#menu-panel .settings-title')).toHaveText('Snow settings');
+  await settle(page);
+  await step(page, 3);
+  expect((await state(page)).effect).toBe('snow');
+};
+
 /** Each new effect at 1280 wide, after the time its picture was first looked at (the scratchpad pictures of parts 4 to 8). */
 const EFFECT_TIMES: [EffectId, number][] = [
   ['godrays', 3],
@@ -161,6 +173,8 @@ export const SCENES: Scene[] = [
     draw: effectAfter(id, seconds),
   })),
   { name: 'menu-open-320', ...NARROW_TALL, draw: menuOpen },
+  { name: 'menu-snow-settings-320', ...NARROW_TALL, draw: snowSettingsOpen },
+  { name: 'menu-snow-settings-1280', ...DESK, draw: snowSettingsOpen },
   { name: 'effect-snow-390', ...PHONE, draw: effectAfter('snow', 30) },
   { name: 'effect-water-390', ...PHONE, draw: effectAfter('water', 10) },
 ];

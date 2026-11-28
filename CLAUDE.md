@@ -3,9 +3,9 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu); they say what was built and why.
 
-Updated on 2026-11-28 after part 10 of the effects plan (the pass: download strip, per-effect frame gate, look pictures). Nothing is committed yet. Where a thing does
+Updated on 2026-11-28 after the effect settings were built (`plans/effect-settings.md`). Where a thing does
 not exist, this file says so: read it as "not yet", not as "not wanted". The guardrails kit is not installed; the
 rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held to, and
 `~/.claude/rules/websites.md` is read when the site's files are (WCAG 2.2 AAA less 3.1.3 to 3.1.6).
@@ -16,7 +16,7 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
 - `npm run check:quick`: Prettier check, `tsc` for `src/` and for the tooling, ESLint (type-aware), then Vitest.
   It is the pre-commit hook (`.githooks/pre-commit`, wired by `npm install` through `prepare`).
 - `npm run check`: the quick check, then `build`, then `smoke` (which includes the perf and look specs). About 5.5 s
-  for the quick check and 3 min 19 s for the whole (448 unit and 201 smoke tests), on this Mac.
+  for the quick check and 5 min 30 s for the whole (547 unit and 281 smoke tests), on this Mac.
 - Each on its own: `format` / `format:check`, `typecheck`, `lint`, `test` (Vitest, `test/**/*.test.ts`), `build`
   (typecheck, then Vite), `preview`.
 - `npm run smoke`: every Playwright spec in `smoke/`, against the Vite dev server on 5182. `look` runs the look spec;
@@ -41,13 +41,18 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   wanted, and one loop carries it out a step at a time, so a press during a wrap never starts a second wrap. Choosing
   an effect goes through one `choose(id)`, which builds it with the page still in the canvas and keeps the one before it
   drawing until it is ready. Two more files touch the DOM beside `main.ts`, each in one job only: `src/menu.ts` (the
-  effect menu's button, panel and radios, made from the catalog; arrows, Escape and outside click; what a choice does is
-  `main.ts`'s) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
+  effect menu's button, panel and radios, made from the catalog, and the chosen effect's settings under them, made from
+  `settings.ts`: a range and its value in words for each, and Reset; beside the radios from 48rem wide; arrows, Escape
+  and outside click; what a choice or a setting does is `main.ts`'s, through one `setSetting`, which keeps each
+  effect's values for the visit and saves nothing) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
 - `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the nine effects, their labels, and which
   are ambient, masked and brighten the ground: said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
   `preference.ts` (what the effects state should be from the reduced-motion setting and whether the visitor has used the
   control), `frame.ts` (per frame: expire, ease, say whether to draw and whether to ask for more; an ambient effect
-  always asks), `uniforms.ts` (the one uniform layout, packed), `boxes.ts` (the page's blocks to webs' corners, neon tube
+  always asks), `uniforms.ts` (the one uniform layout, packed; 568 floats, ending in `params`, the drawn effect's settings),
+  `settings.ts` (each effect's settings, said once: label, range, step, default, words, whether it rebuilds a
+  simulation, and its `params` slot; `paramsFor` packs them; the two counts, snow's flakes and water's amount, are
+  carried out by `renderer.setAmount` at the next upload and restart that simulation), `boxes.ts` (the page's blocks to webs' corners, neon tube
   lines, fire's fuel lines and the shader's rectangles, each list capped), `colour.ts` (reads a token's colour text),
   `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light: at the mouse, drifting with no pointer; the neon flicker), `webs.ts` (the
   cobwebs' tearing and regrowth), `sim.ts` (what the three simulations share: fixed steps from the clock, the page's move
@@ -100,7 +105,8 @@ lets go) and returns the tubes in view; `halo(points, which)` reads the distance
 `gust(x, y)` holds a gust of smoke at a point and `pour(x, y)` holds the water's pour (no argument lets go);
 `wind(strength)` (holds a gust on the snow, CSS px a second, signed; no argument lets go), `snow(rects)`, `water(rects)` and `smoke(box)` read each simulation back from the GPU (every flake as x, y, radius, mode, timer, vx, vy, and the resting and falling counts in each rectangle; pool, particles
 in solid cells and in each rectangle; density over a box). With `?test&break=<id>` that effect's shader text is made
-invalid, so a failed build can be seen in the menu. `effects(on)` is the same
+invalid, so a failed build can be seen in the menu. `settings(effect, { name: value })` sets settings through the same
+`setSetting` a slider calls and returns the values as clamped; `state().settings` is every effect's values. `effects(on)` is the same
 `request(on)` the control's press calls (it does not count as the visitor's choice, so the system's setting still
 moves it); `loseDevice()` destroys the GPU device; `timings()` is the last 600 `{ kind: 'paint' | 'tick', at, ms }` of script work. With `?test=live` the same `window.site` has the real clock and the
 real animation-frame loop, and `step` throws: `smoke/live.spec.ts` uses it, waiting on conditions, never on a fixed
@@ -129,6 +135,10 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 - The effect menu: keyboard, outside click, focus back on the button, 44 px targets, hidden with no script or where
   effects are unavailable, and at 200% zoom it scrolls within the view (all held, `smoke/effects.spec.ts`). An effect whose
   pipeline will not build is disabled with its reason and the one before stays (held, with `?test&break=`).
+- Settings (`smoke/settings.spec.ts`): by keyboard, kept across switching effect and across off and on, default after
+  reload, Reset, a setting changed while off draws nothing and leaves effects off, each setting at its ends moving the
+  picture, contrast and each simulation's rules with every setting at its highest and lowest, and the panel at 320, 390
+  and 200% zoom (all held). A count changed rebuilds once, on letting go (held).
 - Switching effect inside the canvas keeps the canvas node, the scroll place and focus (held). Picking an effect while
   effects are off turns them on (held); reduced motion at load loads plain with the menu shown (held).
 - More than 16 webs, six tubes or eight fuel headings: the nearest the top are kept (held in `test/boxes.test.ts`).
@@ -142,8 +152,8 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 
 - **Quick check** holds formatting, types, lint and the unit tests, including: criterion 12 (`test/tokens.test.ts`:
   every text pairing 7:1, every edge and focus ring 3:1, at rest and with the ripple's brightest highlight added
-  (the ripple's strength read from `ripples.wgsl`); for each effect that brightens the ground, its near-content cap (all but Godrays) and
-  its slab-edge cap read from its `.wgsl` file; and no colour literal in `site.css` or `index.html`),
+  (the ripple's highlight as a token pairing; the ripple's strength is not read from `ripples.wgsl`); for each effect that brightens the ground, its near-content cap (all but Godrays) and
+  its slab-edge cap read from its `.wgsl` file, and that each brightness setting is multiplied in before those caps; and no colour literal in `site.css` or `index.html`),
   criterion 13 (`test/motion.test.ts`: no animation, transition, keyframes or smooth scrolling outside a
   `prefers-reduced-motion: no-preference` block, in `src/styles/*.css` and any `<style>`), criterion 14 and the
   effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens). The effects plan's unit
@@ -156,7 +166,9 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   plan's criteria 1 to 14: the menu and its keyboard, switching in place, ambient frames and none when off, every
   effect compiling, each new effect moving, content left alone, contrast as drawn over the whole view, godrays and neon
   blocked, cobwebs tearing and returning, snow settling as flakes, blown by a held gust, lifted off a card's edge by a strong one, and glinting (on a card's edge and a heading's letters, never over a glyph or slab pixel, round and soft) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
-  running down the page and never inside a solid cell.
+  running down the page and never inside a solid cell. (`smoke/settings.spec.ts`): the settings plan's criteria 1, 3 to
+  7, 9 and 10. `test/settings.test.ts` holds criterion 2's defaults against the old constants and each slot to the
+  thing its shader reads.
 - **Frames** (`smoke/frames.spec.ts`): each of the nine effects at 2560 by 1600, ratio 1, `?test=live`, 120 animation
   frames still and 120 scrolling at 17 px a frame: median gap at most 17.5 ms, 95th percentile at most 25 ms; and
   set-up, from asking for the effect to the first frame after, under 300 ms, on a page where its pipelines were not
@@ -165,11 +177,11 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   work moves a 95th percentile past 25 ms for any effect.
 - **Look** (`smoke/look.spec.ts`, scenes in `smoke/look-scenes.ts`, pictures in `smoke/screens/`): the two plain
   pictures (script off, 320 and 1280, `maxDiffPixels: 0`, Playwright's default `threshold` 0.2, so a 1-level change
-  to the ground does not move them) and 25 canvas pictures at ratio 2, time stepped: rest, a shockwave 0.35 s after a
+  to the ground does not move them) and 27 canvas pictures at ratio 2, time stepped: rest, a shockwave 0.35 s after a
   press, mid-scroll (criterion 6's recipe) and a keyboard focus ring, each at 1280 and 390; the effects control on,
   off and unavailable, header only, at 1280 and 320; each of the eight new effects at 1280 after a fixed time (3 s for
   Godrays, Cobwebs, Neon, Caustics and Rain, 4 s for Smoke and fire, 10 s for Water, 30 s for Snow); the menu open at
-  320; snow and water at 390. `maxDiffPixels: 0` and `threshold: 0`: ten fresh loads of each
+  320; the menu open with Snow's settings at 320 and 1280; snow and water at 390. `maxDiffPixels: 0` and `threshold: 0`: ten fresh loads of each
   scene moved 0 pixels (measurement in the spec's header). This Mac's Chrome, GPU and fonts only. A change meant to
   move them: `npm run look:update`, then look at each.
 - **Perf** (`smoke/perf.spec.ts`, baseline `smoke/perf-baseline.json`, judging `test/perf-judging.ts`): three scenes
@@ -178,10 +190,10 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   median and 95th centile within 40% or one timer step of 0.1 ms; uploads and draws per frame within 15%. The
   tolerance and the 12-run wobble that chose it are written in the spec's header. The time figures are coarse
   (`performance.now()` reads in 0.1 ms steps): the gate sees a doubling, not a 10% slip. Download of a first visit
-  (HTML, CSS, JS of `dist/`; raw 111,923 and gzip 37,024 bytes since the effects, with the WGSL stripped; they were
-  29,892 and 11,544 before them, and 151,751 and 50,326 with the effects before the strip): not over the baseline plus
+  (HTML, CSS, JS of `dist/`; raw 130,710 and gzip 43,251 bytes since the settings, 123,071 and 40,705 before them;
+  111,923 and 37,024 after the effects with the WGSL stripped; 29,892 and 11,544 before the effects, and 151,751 and 50,326 with the effects before the strip): not over the baseline plus
   10%, written in the baseline file. The effects plan holds the total under 60 kB gzipped before any is split out; it
-  is at 37. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
+  is at 43. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
   the frame gate above, which times frames and not script.
 - `npm run build` runs `tsc` then Vite; the build links the stylesheets and bundles `main.ts`.
 
@@ -231,8 +243,13 @@ says the figure before and after.
 - **Rain moves pixels.** It bends the page beneath its drops by up to 6 CSS px, so text under a drop is displaced, and it
   is the one effect that criterion 5 (content left alone) does not hold.
 - **Simulation state is lost on resize.** Snow, smoke and water are made again at the new grid size (and when their
-  effect is chosen again): the flakes, the smoke and the pool start over. Zoom and a pixel-ratio change do the same.
-  Not tested.
+  effect is chosen again, and when the Flakes or Amount setting is let go): the flakes, the smoke and the pool start
+  over. Zoom and a pixel-ratio change do the same. Not tested for resize; tested for the settings.
+- **Settings are tested at their ends, not in every mix.** Each setting at its lowest and highest with the others at
+  their defaults, and all of an effect's at their highest or lowest together. Only the `params` slots and snow's Wind are
+  held to the thing they name; Size, Glints, Fire, Rise, Flow and Thickness are shown to change the picture, not to
+  change the right thing. Ripples Strength past about ×1.4 folds the page over itself, and changing Caustics Speed
+  mid-run jumps the pattern: both left as they are.
 - **The frame gate is gap-locked at 60 Hz, so it shows no headroom.** Chrome ties animation frames to the screen, so
   every effect that fits in a frame reads 16.6 to 16.7 ms; the gate catches an effect that stops fitting, and cannot say
   how much room it has. GPU time per frame is not measured. It is also noisy under other work on this Mac, hence best of five windows.

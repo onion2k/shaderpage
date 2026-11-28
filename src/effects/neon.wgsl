@@ -21,7 +21,8 @@ const PER_TUBE = 8;
 const SHADOW = 0.55;
 // How far the bloom carries, CSS pixels: a tight halo round the tube, and the long fall-off, which is lost by about 220.
 const TIGHT = 9.0;
-const WIDE = 110.0;
+// The settings (settings.ts) are in u.params[0]: x scales LIGHT_FAR_MAX (the caps still apply last), and y is the long
+// fall-off's width, CSS pixels.
 // How thick the tube's glowing core is, CSS pixels (its width is twice this).
 const CORE = 1.3;
 
@@ -45,6 +46,7 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
   var core_colour = vec3f(0.0);
   var near_tube = 0.0;
   let tubes = i32(u.counts.y);
+  let wide = u.params[0].y;
   for (var i = 0; i < tubes; i++) {
     let level = u.tubeState[i].x;
     if (level <= 0.0) { continue; }
@@ -53,7 +55,7 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
     let b = (t.zw - u.page) * u.scale;
     let q = nearest(a, b, px);
     let d = distance(px, q) / u.scale;
-    if (d > 4.0 * WIDE) { continue; }
+    if (d > 4.0 * wide) { continue; }
     let hue = mix(u.tint.rgb, u.tint2.rgb, u.tubeState[i].y);
 
     var through = 1.0;
@@ -63,7 +65,7 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
       through *= 1.0 - SHADOW * occupancy(textureSampleLevel(halo, smp, s / u.res, 0.0).r * FIELD_MAX);
     }
 
-    let glow = 0.6 * exp(-d / TIGHT) + 0.4 * exp(-d / WIDE);
+    let glow = 0.6 * exp(-d / TIGHT) + 0.4 * exp(-d / wide);
     let w = level * glow * through;
     strength += w;
     colour += hue * w;
@@ -80,8 +82,8 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
   let hue = colour / max(strength, 1e-4);
   // Within 6 CSS px of content the light is held to the cap, as in every lit effect. A tube is set 8 px or more off the
   // content, so its own glow, close to it, is let through once the pixel is clear of content.
-  var k = near_content(LIGHT_FAR_MAX * (1.0 - exp(-strength * 1.5)), LIGHT_NEAR_MAX, dsolid);
-  let bright = LIGHT_FAR_MAX * (1.0 - exp(-strength * 1.5));
+  var k = near_content(LIGHT_FAR_MAX * u.params[0].x * (1.0 - exp(-strength * 1.5)), LIGHT_NEAR_MAX, dsolid);
+  let bright = LIGHT_FAR_MAX * u.params[0].x * (1.0 - exp(-strength * 1.5));
   k = max(k, bright * near_tube * smoothstep(7.4, 8.4, dsolid));
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
   var lit = min(u.ground.rgb * NIGHT + hue * k, vec3f(1.0));

@@ -71,6 +71,29 @@ describe('the list', () => {
   });
 });
 
+describe('the Grows back after setting', () => {
+  it('says when a torn web is whole again, by the number it is handed each time it is asked', () => {
+    let regrow = 20;
+    const webs = createWebs(() => regrow);
+    webs.set([corner(100, 100)]);
+    expect(webs.tearAt({ x: 130, y: 130 }, 10)).toEqual([0]);
+    expect(webs.list(10 + 19.9)[0].torn).toBe(true);
+    expect(webs.list(10 + 20.1)[0].torn).toBe(false);
+    regrow = 5;
+    expect(webs.list(10 + 4.9)[0].torn).toBe(true);
+    expect(webs.list(10 + 5.1)[0].torn).toBe(false);
+    regrow = 60;
+    expect(webs.list(10 + 59.9)[0].torn).toBe(true);
+  });
+  it('is the default, 20, where none is given', () => {
+    const webs = createWebs();
+    webs.set([corner(100, 100)]);
+    webs.tearAt({ x: 130, y: 130 }, 0);
+    expect(webs.list(REGROW_AFTER - 0.1)[0].torn).toBe(true);
+    expect(webs.list(REGROW_AFTER + 0.1)[0].torn).toBe(false);
+  });
+});
+
 describe('a sweep', () => {
   const two = () => {
     const webs = createWebs();

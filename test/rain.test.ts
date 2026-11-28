@@ -2,6 +2,7 @@
 // that the glass is dry for 3 s of every cycle (the exception to criterion 4). The shader draws, and these hold it.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SETTINGS } from '../src/effects/settings';
 
 const wgsl = readFileSync(new URL('../src/effects/rain.wgsl', import.meta.url), 'utf8');
 function constant(name: string): number {
@@ -11,9 +12,12 @@ function constant(name: string): number {
 }
 
 describe('rain.wgsl', () => {
-  it('bends no pixel by more than 6 CSS px, and says so in the shader, where the sum is clamped', () => {
-    expect(constant('MAX_SHIFT')).toBeLessThanOrEqual(6);
-    expect(wgsl).toMatch(/len\s*>\s*MAX_SHIFT/);
+  it('bends no pixel by more than 6 CSS px: the Bend setting stops at 6, and the shader clamps the sum to it', () => {
+    const bend = SETTINGS.rain.find((s) => s.name === 'bend');
+    expect(bend?.max).toBeLessThanOrEqual(6);
+    expect(bend?.default).toBeLessThanOrEqual(6);
+    expect(wgsl).not.toMatch(/const\s+MAX_SHIFT\b/);
+    expect(wgsl).toMatch(/len\s*>\s*u\.params\[0\]\.z/);
   });
 
   it('turns the page over inside a drop, magnified: a pixel is drawn from the far side at less than its distance', () => {

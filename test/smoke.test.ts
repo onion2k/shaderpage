@@ -211,6 +211,19 @@ describe('the gust', () => {
   });
 });
 
+describe('the Rise setting', () => {
+  it('rides in the plan, 1 where none is given', () => {
+    const smoke = createSmoke();
+    smoke.reset(0, 0);
+    expect(smoke.plan(0, { x: 0, y: 0 }, [], 0.85, 10, 1.75).rise).toBe(1.75);
+    expect(smoke.plan(0.1, { x: 0, y: 0 }, [], 0.85, 10).rise).toBe(1);
+  });
+  it('scales the lift from heat in the shader, and the fire is the setting’s default', () => {
+    const wgsl = readFileSync(new URL('../src/effects/smoke-step.wgsl', import.meta.url), 'utf8');
+    expect(wgsl).toMatch(/BUOYANCY\s*\*\s*sim\.rise\s*\*\s*s\.w/);
+  });
+});
+
 describe('the shader and the script agree (criterion 13: each compute pass’s struct)', () => {
   const read = (name: string) => readFileSync(new URL(`../src/effects/${name}`, import.meta.url), 'utf8');
   const wgsl = read('smoke-step.wgsl');
@@ -232,6 +245,7 @@ describe('the shader and the script agree (criterion 13: each compute pass’s s
       step: 9,
       fuels: 3,
       power: 0.75,
+      rise: 1.5,
       shift: { x: 2, y: -7 },
       stirs: 4,
       gusts: 1,
@@ -249,12 +263,14 @@ describe('the shader and the script agree (criterion 13: each compute pass’s s
     expect(view.getFloat32(layout.fields.held.offset + 4, true)).toBe(20);
     expect(view.getFloat32(layout.fields.dt.offset, true)).toBeCloseTo(SMOKE_STEP, 6);
     expect(view.getFloat32(layout.fields.fire.offset, true)).toBe(0.75);
+    expect(view.getFloat32(layout.fields.rise.offset, true)).toBe(1.5);
     packSim(view, 0, {
       width: 1,
       height: 1,
       step: 0,
       fuels: 0,
       power: 0,
+      rise: 1,
       shift: { x: 0, y: 0 },
       stirs: 0,
       gusts: 0,

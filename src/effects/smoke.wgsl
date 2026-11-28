@@ -22,6 +22,7 @@ const FLAME_STRENGTH = 1.0;
 // How much light the flames' glow lays on the ground round them.
 const GLOW_STRENGTH = 0.32;
 const SMOKE_STRENGTH = 0.32;
+// The settings (settings.ts) are in u.params[0]: x scales the smoke's density, so that more of it shows and what shows is thicker.
 
 @group(2) @binding(0) var fluid: texture_2d<f32>;
 
@@ -72,7 +73,7 @@ fn value_noise(p: vec2f, z: f32) -> f32 {
   let hot_above = at(q + vec2f(0.0, 4.0)).w;
   let ripple = vec2f(value_noise(css * vec2f(0.09, 0.06) + vec2f(0.0, -t * 6.0), 8.0), value_noise(css * vec2f(0.09, 0.06) + vec2f(5.0, -t * 5.0), 9.0)) - vec2f(0.5);
   let soft = at_soft(q + ripple * (0.6 + 4.0 * min(hot_above, 1.0)));
-  let smoke = soft.z * (0.75 + 0.5 * value_noise(q * 0.8 + vec2f(3.0, -t * 0.7), 4.0));
+  let smoke = soft.z * (0.75 + 0.5 * value_noise(q * 0.8 + vec2f(3.0, -t * 0.7), 4.0)) * u.params[0].x;
   // The glow: heat spread wide, flickering a little, so that the flames light the ground round them.
   let wide = 0.25 * (at(q + vec2f(3.0, 0.0)).w + at(q - vec2f(3.0, 0.0)).w + at(q + vec2f(0.0, 3.0)).w + at(q - vec2f(0.0, 3.0)).w);
   let glow = smoothstep(0.02, 0.7, wide + 0.3 * near.w) * (0.8 + 0.4 * value_noise(vec2f(t * 7.0, q.x * 0.3), 11.0));

@@ -48,6 +48,7 @@ import {
   packSim,
   snowGrid,
 } from '../src/effects/snow';
+import { SETTINGS } from '../src/effects/settings';
 import { structLayout } from './wgsl-layout';
 
 describe('the numbers Chris’s snow is given', () => {
@@ -68,6 +69,22 @@ describe('the numbers Chris’s snow is given', () => {
   it('steps sixty times a second, over a solid grid of 1 CSS px cells', () => {
     expect(SNOW_STEP).toBeCloseTo(1 / 60, 12);
     expect(SNOW_CELL).toBe(1);
+  });
+});
+
+describe('flakesFor with the Flakes setting (criterion 4)', () => {
+  it('scales the setting, which is for a 1280 by 800 view, by area, within the caps', () => {
+    expect(flakesFor(1280, 800, 3000)).toBe(3000);
+    expect(flakesFor(640, 800, 3000)).toBe(1500);
+    expect(flakesFor(2560, 1600, 3000)).toBe(FLAKES_MAX);
+    expect(flakesFor(1280, 800, 6000)).toBe(6000);
+    expect(flakesFor(100, 100, 300)).toBe(FLAKES_MIN);
+    expect(flakesFor(1280, 800)).toBe(flakesFor(1280, 800, FLAKES));
+  });
+  it('has the setting reach the highest the cap allows, and no further', () => {
+    const flakes = SETTINGS.snow.find((s) => s.name === 'flakes');
+    expect(flakes?.min).toBe(FLAKES_MIN);
+    expect(flakes?.max).toBe(FLAKES_MAX);
   });
 });
 
@@ -318,8 +335,12 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
       brushes: 5,
       radius: 24,
       gust: -140,
+      size: 1.5,
+      wind: 0.25,
       pointer: { x: 300, y: 200, vx: 900, vy: -50 },
     });
+    expect(view.getFloat32(sim.fields.size.offset, true)).toBe(1.5);
+    expect(view.getFloat32(sim.fields.wind.offset, true)).toBe(0.25);
     expect(view.getFloat32(sim.fields.view.offset, true)).toBe(1280);
     expect(view.getFloat32(sim.fields.view.offset + 4, true)).toBe(800);
     expect(view.getUint32(sim.fields.count.offset, true)).toBe(1500);
@@ -410,6 +431,59 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
     expect(step).not.toMatch(/margolus|parity|shallow|melt/i);
     expect(read('solid.wgsl')).not.toMatch(/shallow|KIND_TEXT|MODE_SNOW/);
     expect(read('snow.wgsl')).not.toMatch(/occupied|cover\(/);
+  });
+});
+
+describe('the wind scale (settings: Wind ×0 to ×2)', () => {
+  const most = SETTINGS.snow.find((s) => s.name === 'wind')?.max ?? 0;
+  const read = (name: string) => readFileSync(new URL(`../src/effects/${name}`, import.meta.url), 'utf8');
+  it('multiplies the whole wind at a place', () => {
+    for (const [x, y, t] of [
+      [10, 20, 3],
+      [640, 400, 17.5],
+      [300, 700, 61],
+    ]) {
+      const a = windAt(x, y, t, 0, 1);
+      const b = windAt(x, y, t, 0, 0.5);
+      expect(b.x).toBeCloseTo(a.x * 0.5, 9);
+      expect(b.y).toBeCloseTo(a.y * 0.5, 9);
+      const none = windAt(x, y, t, 0, 0);
+      expect([none.x + 0, none.y + 0]).toEqual([0, 0]);
+      expect(windAt(x, y, t)).toEqual(windAt(x, y, t, 0, 1));
+    }
+  });
+  it('is bounded by MAX_WIND times the largest scale', () => {
+    expect(most).toBe(2);
+    let worst = 0;
+    for (let t = 0; t < 600; t += 0.25)
+      for (const [x, y] of [
+        [0, 0],
+        [640, 400],
+        [333, 721],
+      ])
+        for (const held of [0, GUST_PEAK.max, -GUST_PEAK.max]) {
+          const w = windAt(x, y, t, held, most);
+          worst = Math.max(worst, Math.hypot(w.x, w.y));
+        }
+    expect(worst).toBeLessThanOrEqual(MAX_WIND * most);
+    expect(worst).toBeGreaterThan(GUST_PEAK.max * most * 0.9);
+  });
+  it('is the same scale in the shader, on the whole of wind_at, and the plan carries it with the size and the glints', () => {
+    expect(read('snow-step.wgsl')).toMatch(/return\s*\(breeze[^;]*\)\s*\*\s*sim\.wind\s*;/);
+    expect(read('snow-step.wgsl')).toMatch(/f\.radius\s*\*\s*sim\.size/);
+    const snow = createSnow();
+    snow.reset(0, 0);
+    expect(snow.plan(0, { x: 0, y: 0 }, 10, { size: 1.5, wind: 0.5, glints: 2 })).toMatchObject({
+      size: 1.5,
+      wind: 0.5,
+      glints: 2,
+    });
+    expect(snow.plan(0.1, { x: 0, y: 0 }, 10)).toMatchObject({ size: 1, wind: 1, glints: 1 });
+  });
+  it('is read by the flakes’ draw: the size and the glints, from a uniform of its own', () => {
+    expect(read('snow-flakes.wgsl')).toMatch(/var<uniform>\s+look\s*:\s*vec4f/);
+    expect(read('snow-flakes.wgsl')).toMatch(/look\.x/);
+    expect(read('snow-flakes.wgsl')).toMatch(/look\.y/);
   });
 });
 

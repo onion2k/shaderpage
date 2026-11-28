@@ -6,6 +6,7 @@
 import type { heldClock } from './clock';
 import type { Block } from './effects/boxes';
 import type { EffectId } from './effects/catalog';
+import type { SettingValues } from './effects/settings';
 import type { FrameResult } from './effects/frame';
 import type { Work } from './timings';
 
@@ -30,6 +31,8 @@ export interface SiteState {
   blocks: number;
   /** The clock's seconds. */
   time: number;
+  /** Each effect's settings for the visit, by effect. */
+  settings: Record<EffectId, SettingValues>;
   /** Every web, in page coordinates, and whether it is torn and not yet whole again. */
   webs: {
     kind: 'fan' | 'bridge';
@@ -58,6 +61,7 @@ export interface SiteHooks {
   state(): SiteState;
   effects(on: boolean): Promise<void>;
   effect(id: EffectId): Promise<void>;
+  settings(id: EffectId, values: SettingValues): SettingValues;
   blocks(): Block[];
   light(point: { x: number; y: number } | null): LightHold;
   halo(points: [number, number][], which?: 'all' | 'text'): Promise<number[] | null>;
@@ -98,6 +102,8 @@ export function installTestApi(hooks: SiteHooks): void {
     effects: (on: boolean) => hooks.effects(on),
     /** Chooses an effect as the menu does, and resolves once it is the one drawn (or has failed to build). */
     effect: (id: EffectId) => hooks.effect(id),
+    /** Sets some of an effect's settings through the function the sliders call (values are held to their range), and returns that effect's values. */
+    settings: (id: EffectId, values: SettingValues) => hooks.settings(id, values),
     /** The blocks as last measured, in page coordinates. */
     blocks: () => hooks.blocks(),
     /**

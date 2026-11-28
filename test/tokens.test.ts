@@ -288,3 +288,48 @@ describe('the distance field is seeded from text on the ground, not from slabs',
     expect(read('src/effects/common.wgsl')).toMatch(/fn\s+in_slab\b/);
   });
 });
+
+describe('a brightness setting at its highest is still held by the caps (plans/effect-settings.md, criterion 6)', () => {
+  // Each lit effect's Brightness (or Smoke, for smoke) is a multiplier handed in `u.params`. It must go in before the caps,
+  // which stay as consts and are applied last: so that a higher setting brightens open ground and no further beside text
+  // or a slab. The shader's own order is held here; the picture is held by smoke/settings.spec.ts at the highest values.
+  const caught: [string, string, RegExp][] = [
+    ['godrays', 'slab', /near_slab\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
+    ['neon', 'content', /near_content\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
+    ['neon', 'slab', /near_slab\(\s*k,\s*SLAB_NEAR_MAX/],
+    ['caustics', 'content', /near_content\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
+    ['caustics', 'slab', /near_slab\(\s*k,\s*SLAB_NEAR_MAX/],
+  ];
+  it.each(caught)('%s: the setting goes in under the cap near %s', (id, _where, pattern) => {
+    expect(read(`src/effects/${id}.wgsl`)).toMatch(pattern);
+  });
+
+  it('smoke: the Smoke setting thickens the density before the light is held to the caps', () => {
+    const text = read('src/effects/smoke.wgsl');
+    expect(text.indexOf('u.params[0].x')).toBeGreaterThan(0);
+    expect(text.indexOf('u.params[0].x')).toBeLessThan(text.indexOf('near_content('));
+    expect(text).toMatch(/near_slab\(k, SLAB_NEAR_MAX/);
+  });
+
+  it('godrays, neon, caustics: the highest setting times the far light is over the near cap, so the cap is what holds', () => {
+    const constant = (file: string, name: string): number => {
+      const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
+      if (!found) throw new Error(`${file} does not declare const ${name}`);
+      return parseFloat(found[1]);
+    };
+    const highest = { godrays: 1.5, neon: 1, caustics: 1.5 } as const;
+    for (const id of ['godrays', 'neon', 'caustics'] as const) {
+      const file = `src/effects/${id}.wgsl`;
+      const reach = constant(file, 'LIGHT_FAR_MAX') * highest[id];
+      expect(reach, `${id}: the brightest the setting could lay in the open`).toBeGreaterThan(
+        constant(file, 'SLAB_NEAR_MAX'),
+      );
+    }
+  });
+
+  it('keeps the setting ranges the test above assumes', async () => {
+    const { SETTINGS } = await import('../src/effects/settings');
+    const max = (id: 'godrays' | 'neon' | 'caustics') => SETTINGS[id].find((s) => s.name === 'brightness')?.max;
+    expect([max('godrays'), max('neon'), max('caustics')]).toEqual([1.5, 1, 1.5]);
+  });
+});
