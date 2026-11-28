@@ -2,7 +2,7 @@
 //   - the plain page, script off, at 320 and 1280 wide: the page the shader draws from;
 //   - the page in the canvas, through `?test` with the clock held and time stepped, at pixel ratio 2: the page at rest,
 //     a shockwave 0.35 s after a press, mid-scroll, the effects control in each state (header only), and a keyboard
-//     focus ring. The scenes are in smoke/look-scenes.ts.
+//     focus ring; each new effect after a fixed stepped time, the menu open at 320, and snow and water at 390. The scenes are in smoke/look-scenes.ts.
 // The pictures are this Mac's Chrome 158, its GPU and its fonts; a Chrome update can move them.
 //
 // DRIFT, measured 2026-11-27 before a threshold was chosen: each scene of the second group drawn on 10 freshly loaded
@@ -10,6 +10,9 @@
 // difference. Result, all 14 scenes: 0 pixels moved, by any amount, in every one of the 9 comparisons of each (0 of
 // 0 over 2 levels, 0 of 0 at 1 or 2, largest difference 0 of 255). Nothing drifts at ratio 2, so nothing is forgiven:
 // `maxDiffPixels: 0` and `threshold: 0` (Playwright's own default threshold is 0.2, which would hide a faint change).
+// The same measurement on 2026-11-28 for the 11 scenes the effects plan added (each of the eight effects at 1280, the menu
+// open at 320, snow and water at 390): ten fresh loads each, 0 pixels moved in every one of the 9 comparisons of each, at
+// any level. So the new scenes are held to the same nothing.
 // The plain pictures keep the options they were written with.
 import { expect, test } from '@playwright/test';
 import { SCENES } from './look-scenes';

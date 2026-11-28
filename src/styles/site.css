@@ -260,7 +260,7 @@ label {
   font-weight: var(--heading-weight);
 }
 
-input {
+input[type='text'] {
   min-height: var(--target);
   width: min(100%, 16rem);
   padding: 0.5rem 0.75rem;
@@ -301,12 +301,14 @@ footer li a {
   min-height: var(--target);
 }
 
-/* The effects control keeps one width whichever of its three labels it holds (the longest, "unavailable in this
-   browser", wraps inside it), so turning effects on and off, or finding them unavailable, moves nothing else in the
-   header. */
+/* The effects control and the effect menu's button are one width, whichever label they hold, so turning effects on and
+   off, or finding them unavailable, moves nothing else in the header. Wide, both sit at the right end, one above the
+   other; narrow (see the media query below), both take the full width, stacked. */
 #effects {
-  width: 14rem;
+  width: min(22rem, 100%);
+  margin-left: auto;
   text-align: center;
+  text-wrap: balance;
 }
 
 /* Why the effects are unavailable. It takes a row under the header's own, so that it moves nothing in that row. */
@@ -315,6 +317,89 @@ footer li a {
   color: var(--muted);
   font-size: var(--small-size);
   max-width: var(--measure);
+}
+
+/* The effect menu takes a row of the header to itself, so that showing it moves nothing in the row above, and sits at
+   the row's right end, under the effects control it belongs with. Its panel floats over the page and never pushes
+   it, and scrolls within the view where the view is short (zoomed). */
+.menu {
+  position: relative;
+  flex-basis: 100%;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* One line for the longest label ("Effect: Rain on the glass") where the view allows it, and where it does not, room
+   for two lines always, so that choosing a longer name never makes the header taller and moves the page. */
+#menu-button {
+  width: min(22rem, 100%);
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (max-width: 40rem) {
+  #effects,
+  #menu-button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 24rem) {
+  #menu-button {
+    min-height: 4.75rem;
+  }
+}
+
+.panel {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  top: 100%;
+  margin-top: 0.25rem;
+  width: min(22rem, 100%);
+  max-height: var(--room, 20rem);
+  overflow-y: auto;
+  padding: 0.5rem 1rem;
+  background: var(--ground);
+  border: var(--rule) solid var(--edge);
+}
+
+.panel fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.panel legend {
+  padding: 0;
+  font-weight: var(--heading-weight);
+}
+
+/* The whole row is the target: the radio is small, the row round it is not. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-height: var(--target);
+  font-weight: var(--body-weight);
+  cursor: pointer;
+}
+
+.choice input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.why {
+  flex-basis: 100%;
+  padding-left: 2rem;
+  color: var(--muted);
+  font-size: var(--small-size);
 }
 
 /*
@@ -342,4 +427,10 @@ footer li a {
   height: 100dvh;
   overflow: auto;
   background: var(--ground);
+}
+
+/* A masked effect paints the ground itself, from what the texture's alpha says is content, so the container has none
+   (src/effects/catalog.ts says which effects are masked). */
+.in-canvas.fx-masked #fx-page {
+  background: none;
 }

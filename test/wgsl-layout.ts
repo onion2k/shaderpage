@@ -21,6 +21,13 @@ const SCALARS: Record<string, { size: number; align: number }> = {
   vec2f: { size: 8, align: 8 },
   vec3f: { size: 12, align: 16 },
   vec4f: { size: 16, align: 16 },
+  u32: { size: 4, align: 4 },
+  i32: { size: 4, align: 4 },
+  vec2u: { size: 8, align: 8 },
+  vec2i: { size: 8, align: 8 },
+  vec3u: { size: 12, align: 16 },
+  vec4u: { size: 16, align: 16 },
+  vec4i: { size: 16, align: 16 },
 };
 
 function roundUp(value: number, to: number): number {

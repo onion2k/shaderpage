@@ -115,13 +115,14 @@ test.describe('criterion 3: with support the page is inside the canvas', () => {
     expect(await page.locator('#effects-note').isVisible()).toBe(false);
 
     // The shader is compiled again here, by a device of the test's own, so that the claim does not rest on the code
-    // being tested: a compile error in page.wgsl is named by line.
+    // being tested: a compile error in ripples.wgsl or common.wgsl is named by line.
     const messages = await page.evaluate(async () => {
-      const source = await import(/* @vite-ignore */ '/src/effects/page.wgsl?raw');
+      const path = '/src/effects/sources.ts';
+      const { effectSource } = (await import(/* @vite-ignore */ path)) as { effectSource: (id: string) => string };
       const adapter = await navigator.gpu.requestAdapter();
       if (!adapter) throw new Error('no adapter');
       const device = await adapter.requestDevice();
-      const module = device.createShaderModule({ code: source.default });
+      const module = device.createShaderModule({ code: effectSource('ripples') });
       const info = await module.getCompilationInfo();
       device.destroy();
       return info.messages.map((m) => `${m.type} line ${m.lineNum}: ${m.message}`);

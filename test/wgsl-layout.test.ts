@@ -10,6 +10,12 @@ describe('typeLayout', () => {
     ['array<vec4f, 8>', 128, 16],
     ['array<vec3f,2>', 32, 16],
     ['array<f32, 3>', 12, 4],
+    ['u32', 4, 4],
+    ['i32', 4, 4],
+    ['vec2u', 8, 8],
+    ['vec2i', 8, 8],
+    ['vec4u', 16, 16],
+    ['array<vec4f, 256>', 4096, 16],
   ])('%s is size %i align %i', (type, size, align) => {
     expect(typeLayout(type)).toEqual({ size, align });
   });

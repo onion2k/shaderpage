@@ -7,11 +7,11 @@ import { createFrame } from '../src/effects/frame';
 import { createRipples, RIPPLE_LIFE } from '../src/effects/ripples';
 import { createScroll } from '../src/effects/scroll';
 
-function setup() {
+function setup(extra: { ambient?: () => boolean; active?: () => boolean } = {}) {
   const clock = heldClock();
   const ripples = createRipples();
   const scroll = createScroll();
-  const frame = createFrame({ ripples, scroll, clock });
+  const frame = createFrame({ ripples, scroll, clock, ...extra });
   return { clock, ripples, scroll, frame };
 }
 
@@ -93,5 +93,59 @@ describe('owe', () => {
     expect(frame.tick().draw).toBe(true);
     clock.step(1 / 60);
     expect(frame.tick().draw).toBe(false);
+  });
+});
+
+describe('an ambient effect (criterion 12 of plans/shader-effects.md)', () => {
+  it('draws every tick and asks for the next, with nothing moving', () => {
+    const { clock, frame } = setup({ ambient: () => true });
+    for (let i = 0; i < 100; i++) {
+      clock.step(1 / 60);
+      expect(frame.tick()).toEqual({ draw: true, more: true });
+    }
+  });
+
+  it('follows the effect as it changes, and stops drawing when it is not ambient again', () => {
+    let ambient = true;
+    const { clock, frame } = setup({ ambient: () => ambient });
+    clock.step(1 / 60);
+    expect(frame.tick()).toEqual({ draw: true, more: true });
+    ambient = false;
+    clock.step(1 / 60);
+    // The tick that sees it stop is the one frame drawn after it, as with a ripple's last.
+    expect(frame.tick().more).toBe(false);
+    clock.step(1 / 60);
+    expect(frame.tick()).toEqual({ draw: false, more: false });
+  });
+
+  it('still lets a ripple and a scroll ease while it runs, and keeps more true after they stop', () => {
+    const { clock, ripples, frame } = setup({ ambient: () => true });
+    ripples.press(0.5, 0.5, clock.now());
+    clock.step(RIPPLE_LIFE + 1);
+    expect(frame.tick()).toEqual({ draw: true, more: true });
+    expect(ripples.list).toHaveLength(0);
+  });
+});
+
+describe('with effects off', () => {
+  it('draws nothing and asks for nothing, even for an ambient effect, a ripple or an owed draw', () => {
+    const { clock, ripples, frame } = setup({ ambient: () => true, active: () => false });
+    ripples.press(0.5, 0.5, clock.now());
+    frame.owe();
+    for (let i = 0; i < 10; i++) {
+      clock.step(1 / 60);
+      expect(frame.tick()).toEqual({ draw: false, more: false });
+    }
+  });
+
+  it('does not use up an owed draw while off, so it is drawn when they come on', () => {
+    let active = false;
+    const { clock, frame } = setup({ active: () => active });
+    frame.owe();
+    clock.step(1 / 60);
+    expect(frame.tick().draw).toBe(false);
+    active = true;
+    clock.step(1 / 60);
+    expect(frame.tick().draw).toBe(true);
   });
 });

@@ -2,7 +2,8 @@
 // Each opens the page through `?test` (the clock held), brings it to the scene by stepping time, and says what part of
 // the viewport the picture is of. A scene that changes what it draws changes its pictures: write them again then.
 import { expect, type Page } from '@playwright/test';
-import { open, scrollTop, settle, state, step } from './site';
+import { choose, open, scrollTop, settle, state, step } from './site';
+import type { EffectId } from '../src/effects/catalog';
 
 export interface Scene {
   /** The picture's name, without its extension. */
@@ -18,6 +19,8 @@ export interface Scene {
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 const NARROW = { width: 320, height: 640 };
+/** Tall enough for the whole menu panel, all nine effects, at the narrowest width. */
+const NARROW_TALL = { width: 320, height: 900 };
 
 /** The header, from the top left of the view to its bottom and right edges: where the effects control is. */
 async function header(page: Page) {
@@ -101,6 +104,39 @@ const focusRing = async (page: Page) => {
   await step(page, 0);
 };
 
+/** The effect chosen and then `seconds` of stepped time, which is where its picture is of. Nothing else moves. */
+const effectAfter = (id: EffectId, seconds: number) => async (page: Page) => {
+  await open(page);
+  await choose(page, id);
+  await step(page, seconds);
+  expect((await state(page)).effect).toBe(id);
+  expect((await state(page)).failed).toEqual({});
+};
+
+/** The effect menu opened, with its pointer left where it was, and the view as it is. */
+const menuOpen = async (page: Page) => {
+  await open(page);
+  await page.locator('#menu-button').click();
+  await expect(page.locator('#menu-panel')).toBeVisible();
+  // The click is a press, which is a shockwave under Ripples: let it die away, so the picture is of the menu and not of
+  // a ripple passing through it.
+  await settle(page);
+  await step(page, 3);
+  expect((await state(page)).ripples).toBe(0);
+};
+
+/** Each new effect at 1280 wide, after the time its picture was first looked at (the scratchpad pictures of parts 4 to 8). */
+const EFFECT_TIMES: [EffectId, number][] = [
+  ['godrays', 3],
+  ['cobwebs', 3],
+  ['snow', 30],
+  ['smoke', 4],
+  ['water', 10],
+  ['neon', 3],
+  ['caustics', 3],
+  ['rain', 3],
+];
+
 export const SCENES: Scene[] = [
   ...[DESK, PHONE].flatMap((size) => {
     const w = size.width;
@@ -119,4 +155,12 @@ export const SCENES: Scene[] = [
     { name: `control-off-${width}`, ...size, draw: controlOff, clip: header },
     { name: `control-unavailable-${width}`, ...size, draw: controlUnavailable, clip: header },
   ]),
+  ...EFFECT_TIMES.map(([id, seconds]): Scene => ({
+    name: `effect-${id}-1280`,
+    ...DESK,
+    draw: effectAfter(id, seconds),
+  })),
+  { name: 'menu-open-320', ...NARROW_TALL, draw: menuOpen },
+  { name: 'effect-snow-390', ...PHONE, draw: effectAfter('snow', 30) },
+  { name: 'effect-water-390', ...PHONE, draw: effectAfter('water', 10) },
 ];

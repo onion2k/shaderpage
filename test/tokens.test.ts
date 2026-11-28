@@ -5,7 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { contrast, parseHex } from './contrast';
+import { EFFECTS } from '../src/effects/catalog';
+import { TINTS } from '../src/effects/tints';
+import { addLight, contrast, luminance, luminanceCap, mixLight, parseHex } from './contrast';
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -96,11 +98,12 @@ describe('the tokens', () => {
   it('read the colours the table names', () => {
     for (const p of PAIRINGS) expect([tok(p.fg), tok(p.bg)]).toHaveLength(2);
   });
-  it('no colour is a token that no pairing and no stylesheet uses', () => {
+  it('no colour is a token that no pairing, no stylesheet and no effect uses', () => {
     const site = read('src/styles/site.css');
     const named = new Set(PAIRINGS.flatMap((p) => [p.fg, p.bg]));
+    const tinted = new Set(Object.values(TINTS).flatMap((t) => [t.tint, t.tint2 ?? '']));
     for (const name of tokens.keys()) {
-      expect(named.has(name) || site.includes(`var(--${name})`), `--${name} is unused`).toBe(true);
+      expect(named.has(name) || site.includes(`var(--${name})`) || tinted.has(name), `--${name} is unused`).toBe(true);
     }
   });
 
@@ -120,5 +123,151 @@ describe('no colour literal outside the tokens', () => {
     // Anchors and ids look like short hex colours (#decade), so the values of href, id, for and aria-* are set aside.
     const html = read('index.html').replace(/\s(?:href|id|for|aria-[\w-]+|name|class)="[^"]*"/g, '');
     expect(colourLiterals(html)).toEqual([]);
+  });
+});
+
+describe('the colours the effects are handed (plans/shader-effects.md, decision 6)', () => {
+  it('are tokens, each a six-digit colour the shaders can read, and every effect that names one names a real one', () => {
+    for (const [id, t] of Object.entries(TINTS)) {
+      for (const name of [t.tint, t.tint2].filter((n): n is string => n !== undefined)) {
+        expect(tokens.has(name), `${id}: --${name}`).toBe(true);
+      }
+    }
+    for (const name of ['light', 'web', 'neon-warm', 'neon-cool', 'caustic', 'snow', 'flame', 'smoke', 'water'])
+      expect(tokens.has(name), name).toBe(true);
+  });
+
+  it('are named for the effects that the plan gives them to', () => {
+    expect(TINTS.godrays).toEqual({ tint: 'light' });
+    expect(TINTS.cobwebs).toEqual({ tint: 'web' });
+    expect(TINTS.neon).toEqual({ tint: 'neon-warm', tint2: 'neon-cool' });
+    expect(TINTS.caustics).toEqual({ tint: 'caustic' });
+    expect(TINTS.snow).toEqual({ tint: 'snow' });
+    expect(TINTS.smoke).toEqual({ tint: 'flame', tint2: 'smoke' });
+    expect(TINTS.water).toEqual({ tint: 'water' });
+    expect(TINTS.rain).toEqual({ tint: 'text' });
+  });
+});
+
+describe('the light an effect lays on the ground stays readable near content (criterion 6)', () => {
+  // Everything that is drawn on the ground in a colour of its own, with the ratio it is held to. The cap is the
+  // brightest ground that keeps the dimmest of them at its ratio: it is lower than the one that keeps `--muted` text
+  // at 7:1, because the links' accent is dimmer than that text and the edge of a rule or button is held to 3:1.
+  const ON_GROUND: [string, number][] = [
+    ['text', TEXT],
+    ['muted', TEXT],
+    ['accent', TEXT],
+    ['edge', EDGE],
+  ];
+  const cap = Math.min(...ON_GROUND.map(([name, min]) => luminanceCap(tok(name), min)));
+  const ground = parseHex(tok('ground'));
+  const brightening = EFFECTS.filter((e) => e.brightens && TINTS[e.id] !== undefined);
+
+  /** `const NAME = 0.06;` read from an effect's shader file, as test/tokens.test.ts reads nothing else of the shader. */
+  function constant(file: string, name: string): number {
+    const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
+    if (!found) throw new Error(`${file} does not declare const ${name}`);
+    return parseFloat(found[1]);
+  }
+
+  it('has a cap above the ground itself, and below what muted text alone would allow', () => {
+    expect(cap).toBeGreaterThan(luminance(ground));
+    expect(cap).toBeLessThanOrEqual(luminanceCap(tok('muted'), TEXT));
+  });
+
+  it('is held for Godrays, Smoke and fire, Water, Neon and Caustics, which are the brightening effects', () => {
+    expect(brightening.map((e) => e.id)).toEqual(['godrays', 'smoke', 'water', 'neon', 'caustics']);
+  });
+
+  it.each(['godrays', 'smoke', 'water', 'neon', 'caustics'] as const)(
+    '%s: its brightest light near content, in every colour it uses, is under the cap',
+    (id) => {
+      const near = constant(`src/effects/${id}.wgsl`, 'LIGHT_NEAR_MAX');
+      expect(near).toBeGreaterThan(0);
+      const t = TINTS[id];
+      for (const name of [t?.tint, t?.tint2].filter((n): n is string => n !== undefined)) {
+        const lit = addLight(ground, parseHex(tok(name)), near);
+        expect(luminance(lit), `${id}: --${name} at ${near}`).toBeLessThanOrEqual(cap);
+      }
+    },
+  );
+
+  it.each(['godrays', 'smoke', 'water', 'neon', 'caustics'] as const)(
+    '%s: the shader applies the constant round content, through the halo',
+    (id) => {
+      const wgsl = read(`src/effects/${id}.wgsl`);
+      expect(wgsl).toMatch(/near_content\(/);
+      expect(wgsl).toMatch(/LIGHT_NEAR_MAX/);
+      expect(wgsl).toMatch(/textureSampleLevel\(halo/);
+    },
+  );
+
+  it('would catch a light that was too bright: twice the constant breaks the cap', () => {
+    const near = constant('src/effects/godrays.wgsl', 'LIGHT_NEAR_MAX');
+    expect(luminance(addLight(ground, parseHex(tok('light')), near * 4))).toBeGreaterThan(cap);
+  });
+});
+
+describe('the light an effect lays on the ground beside a slab keeps the slab at 3:1', () => {
+  // A slab is a pale block of the page: a card, the hero button, a form's field or its button. What matters beside one is
+  // the slab's own edge against the ground, and the distance field is not seeded from it, so within 2 CSS px of its edge
+  // the light is held (common.wgsl's near_slab) to what keeps the dimmest slab colour at 3:1.
+  const SLABS = ['card', 'accent', 'field'];
+  const cap = Math.min(...SLABS.map((name) => luminanceCap(tok(name), EDGE)));
+  const ground = parseHex(tok('ground'));
+  const laid: Record<string, 'add' | 'mix'> = {
+    godrays: 'add',
+    neon: 'add',
+    caustics: 'add',
+    smoke: 'mix',
+    water: 'mix',
+  };
+  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics'] as const;
+
+  const constant = (file: string, name: string): number => {
+    const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
+    if (!found) throw new Error(`${file} does not declare const ${name}`);
+    return parseFloat(found[1]);
+  };
+
+  it('has a cap above the ground, and above what text on the ground is held to (slabs are paler than that)', () => {
+    expect(cap).toBeGreaterThan(luminance(ground));
+    expect(cap).toBeGreaterThan(luminanceCap(tok('edge'), EDGE));
+  });
+
+  it('is held for every lit effect', () => {
+    expect(EFFECTS.filter((e) => e.brightens).map((e) => e.id)).toEqual([...lit]);
+  });
+
+  it.each(lit)('%s: its brightest light within 2 CSS px of a slab, in every colour it uses, is under the cap', (id) => {
+    const k = constant(`src/effects/${id}.wgsl`, 'SLAB_NEAR_MAX');
+    expect(k).toBeGreaterThan(0);
+    const t = TINTS[id];
+    for (const name of [t?.tint, t?.tint2].filter((n): n is string => n !== undefined)) {
+      const colour = parseHex(tok(name));
+      const result = laid[id] === 'add' ? addLight(ground, colour, k) : mixLight(ground, colour, k);
+      expect(luminance(result), `${id}: --${name} at ${k}`).toBeLessThanOrEqual(cap);
+    }
+  });
+
+  it.each(lit)('%s: the shader applies the constant beside slabs, by distance to their boxes', (id) => {
+    const wgsl = read(`src/effects/${id}.wgsl`);
+    expect(wgsl).toMatch(/near_slab\(/);
+    expect(wgsl).toMatch(/slab_distance\(/);
+    expect(wgsl).toMatch(/SLAB_NEAR_MAX/);
+  });
+
+  it('would catch a light that was too bright: the light’s own far maximum breaks the cap beside a slab', () => {
+    const far = constant('src/effects/godrays.wgsl', 'LIGHT_FAR_MAX');
+    expect(luminance(addLight(ground, parseHex(tok('light')), far))).toBeGreaterThan(cap);
+  });
+});
+
+describe('the distance field is seeded from text on the ground, not from slabs', () => {
+  it('halo.wgsl leaves out the pixels inside a slab box, by the kinds the shared file names', () => {
+    const halo = read('src/effects/halo.wgsl');
+    expect(halo).toMatch(/fs_seed/);
+    expect(halo).toMatch(/in_slab\(/);
+    expect(read('src/effects/common.wgsl')).toMatch(/fn\s+in_slab\b/);
   });
 });
