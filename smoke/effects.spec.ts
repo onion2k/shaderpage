@@ -808,7 +808,10 @@ test.describe('criterion 6: contrast as drawn, over the whole view', () => {
           slabs,
         });
         expect(r.checked, 'ground pixels near content that were checked').toBeGreaterThan(5000);
-        expect(r.over, `pixels over the cap ${CAP.toFixed(4)} (brightest ${r.worst.toFixed(4)})`).toBe(0);
+        // Godrays does not hold the ground beside text dim, at Chris's word (2026-11-28): its light is at the mouse, so the
+        // visitor sets how bright it is there. That it really is let through is held here too, so the exemption is seen.
+        if (id === 'godrays') expect(r.over, 'pixels near text the light is let through to').toBeGreaterThan(0);
+        else expect(r.over, `pixels over the cap ${CAP.toFixed(4)} (brightest ${r.worst.toFixed(4)})`).toBe(0);
         // Beside a slab the ground keeps the slab at 3:1.
         const edge = await slabEdgeReport(page, plain, lit, {
           slabs,
@@ -869,6 +872,31 @@ test.describe('criterion 7: light is blocked', () => {
     expect(
       best - behind,
       `clear ${clear.map((c) => c.toFixed(1)).join(', ')}, behind the card ${behind.toFixed(1)}`,
+    ).toBeGreaterThanOrEqual(20);
+  });
+
+  test('godrays: the light is where the mouse is (Chris, 2026-11-28)', async ({ page }) => {
+    await open(page);
+    await step(page, 1);
+    await choose(page, 'godrays');
+    // A patch of open ground in the hero, right of the heading and the lede and below the header, found from the
+    // blocks so that no content stands near it: the light is held back within 24 px of content, which would hide it.
+    const blocks = await page.evaluate(() => window.site?.blocks() ?? []);
+    const clearOf = ([x, y]: [number, number]) =>
+      blocks.every((k) => x < k.x - 40 || x > k.x + k.width + 40 || y < k.y - 40 || y > k.y + k.height + 40);
+    const at: [number, number] = [1050, 420];
+    expect(clearOf(at), 'open ground at the patch').toBe(true);
+    const lightAt = async (x: number, y: number) => {
+      await page.mouse.move(x, y);
+      await step(page, 0.5);
+      const [mean] = await patchMeans(page, await shot(page), [at], 4, 2);
+      return mean;
+    };
+    const near = await lightAt(...at);
+    const far = await lightAt(120, 760);
+    expect(
+      near - far,
+      `with the mouse on the patch ${near.toFixed(1)}, far from it ${far.toFixed(1)}`,
     ).toBeGreaterThanOrEqual(20);
   });
 

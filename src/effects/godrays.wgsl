@@ -1,12 +1,13 @@
-// Godrays: a warm light sits behind the page near the top of the view, drifting slowly from side to side (light.ts says
-// where, and it arrives as u.light). Rays fan out from it across the ground, and every solid pixel casts a shadow in
-// them: each pixel marches 48 samples towards the light over the content's distance field, and what it meets takes
-// light away. Content is drawn as the page draws it, and only the ground is lit. Near content the light is held to
-// LIGHT_NEAR_MAX, so that text keeps its contrast: test/tokens.test.ts reads that constant from here.
+// Godrays: a warm light sits behind the page at the mouse, or drifts near the top of the view while there is no pointer
+// (light.ts says where, and it arrives as u.light). Rays fan out from it across the ground, and the page's own solid
+// pixels cast shadows in them: each pixel marches 48 samples towards the light over the content's distance field, read
+// with a 1 CSS px edge (`letter` below) so that a letter's shadow is the letter's shape, not the 6 px soft outline the
+// other effects' `occupancy` gives; and what it meets takes light away. The field is half the canvas's size and one
+// byte a texel, which keeps the march as cheap as it was (the page texture itself, read 48 times a pixel, was not:
+// 28 to 29 ms at the 95th percentile while scrolling at 2560 by 1600, against a 25 ms budget). Content is drawn as the page draws it,
+// and only the ground is lit. The ground beside text is not held dim, at Chris's word (2026-11-28): the visitor sets
+// how bright it is there by where they put the mouse. Beside a pale slab the light is still held to SLAB_NEAR_MAX.
 
-// The most light, as a share of the tint added to the ground's colour, within the halo's reach of content. Under the cap
-// that keeps the dimmest text and the edges at their ratios (test/tokens.test.ts works it out and holds this to it).
-const LIGHT_NEAR_MAX = 0.05;
 // The most light, in the open, at the middle of a ray.
 const LIGHT_FAR_MAX = 0.55;
 // The most light within 2 CSS px of a pale slab's edge: what keeps the slab at 3:1 against the ground (test/tokens.test.ts).
@@ -19,6 +20,11 @@ const SHADOW = 0.32;
 const REACH = 640.0;
 // How wide the light's own glow is, CSS pixels.
 const GLOW = 120.0;
+
+// How much of a sample is content: 1 on a letter, 0 one CSS pixel off it.
+fn letter(d: f32) -> f32 {
+  return 1.0 - smoothstep(0.0, 1.0, d);
+}
 
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
@@ -45,14 +51,12 @@ const GLOW = 120.0;
   for (var i = 0; i < SAMPLES; i++) {
     let f = (f32(i) + start) / f32(SAMPLES);
     let q = mix(px, light, f * 0.97);
-    let o = occupancy(textureSampleLevel(halo, smp, q / u.res, 0.0).r * FIELD_MAX);
+    let o = letter(textureSampleLevel(halo, smp, q / u.res, 0.0).r * FIELD_MAX);
     through *= 1.0 - SHADOW * o;
     if (through < 0.01) { break; }
   }
 
-  let dsolid = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
-  var k = near_content(LIGHT_FAR_MAX * (rays + glow) * through, LIGHT_NEAR_MAX, dsolid);
-  k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
+  let k = near_slab(LIGHT_FAR_MAX * (rays + glow) * through, SLAB_NEAR_MAX, slab_distance(px / u.scale));
   let lit = min(u.ground.rgb + u.tint.rgb * k, vec3f(1.0));
   return over(c, lit);
 }

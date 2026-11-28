@@ -175,36 +175,42 @@ describe('the light an effect lays on the ground stays readable near content (cr
     expect(cap).toBeLessThanOrEqual(luminanceCap(tok('muted'), TEXT));
   });
 
-  it('is held for Godrays, Smoke and fire, Water, Neon and Caustics, which are the brightening effects', () => {
-    expect(brightening.map((e) => e.id)).toEqual(['godrays', 'smoke', 'water', 'neon', 'caustics']);
+  // Godrays is left out at Chris's word (2026-11-28): its light sits at the mouse, so the visitor sets how bright the
+  // ground beside the text is by where they put it, and the text's own pixels cast its shadows with no dimmed outline.
+  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics'] as const;
+
+  it('is held for Smoke and fire, Water, Neon and Caustics: every brightening effect but Godrays', () => {
+    expect(brightening.map((e) => e.id).filter((id) => id !== 'godrays')).toEqual([...NEAR_HELD]);
   });
 
-  it.each(['godrays', 'smoke', 'water', 'neon', 'caustics'] as const)(
-    '%s: its brightest light near content, in every colour it uses, is under the cap',
-    (id) => {
-      const near = constant(`src/effects/${id}.wgsl`, 'LIGHT_NEAR_MAX');
-      expect(near).toBeGreaterThan(0);
-      const t = TINTS[id];
-      for (const name of [t?.tint, t?.tint2].filter((n): n is string => n !== undefined)) {
-        const lit = addLight(ground, parseHex(tok(name)), near);
-        expect(luminance(lit), `${id}: --${name} at ${near}`).toBeLessThanOrEqual(cap);
-      }
-    },
-  );
+  it('is not applied by Godrays, whose shadows come from the page itself and not from the blurred outline', () => {
+    const wgsl = read('src/effects/godrays.wgsl');
+    expect(wgsl).not.toMatch(/near_content\(/);
+    expect(wgsl).not.toMatch(/occupancy\(/);
+    expect(wgsl).toMatch(/letter\(textureSampleLevel\(halo,/);
+    expect(wgsl).toMatch(/fn letter\(d: f32\) -> f32 \{\s*return 1\.0 - smoothstep\(0\.0, 1\.0, d\);/);
+  });
 
-  it.each(['godrays', 'smoke', 'water', 'neon', 'caustics'] as const)(
-    '%s: the shader applies the constant round content, through the halo',
-    (id) => {
-      const wgsl = read(`src/effects/${id}.wgsl`);
-      expect(wgsl).toMatch(/near_content\(/);
-      expect(wgsl).toMatch(/LIGHT_NEAR_MAX/);
-      expect(wgsl).toMatch(/textureSampleLevel\(halo/);
-    },
-  );
+  it.each(NEAR_HELD)('%s: its brightest light near content, in every colour it uses, is under the cap', (id) => {
+    const near = constant(`src/effects/${id}.wgsl`, 'LIGHT_NEAR_MAX');
+    expect(near).toBeGreaterThan(0);
+    const t = TINTS[id];
+    for (const name of [t?.tint, t?.tint2].filter((n): n is string => n !== undefined)) {
+      const lit = addLight(ground, parseHex(tok(name)), near);
+      expect(luminance(lit), `${id}: --${name} at ${near}`).toBeLessThanOrEqual(cap);
+    }
+  });
+
+  it.each(NEAR_HELD)('%s: the shader applies the constant round content, through the halo', (id) => {
+    const wgsl = read(`src/effects/${id}.wgsl`);
+    expect(wgsl).toMatch(/near_content\(/);
+    expect(wgsl).toMatch(/LIGHT_NEAR_MAX/);
+    expect(wgsl).toMatch(/textureSampleLevel\(halo/);
+  });
 
   it('would catch a light that was too bright: twice the constant breaks the cap', () => {
-    const near = constant('src/effects/godrays.wgsl', 'LIGHT_NEAR_MAX');
-    expect(luminance(addLight(ground, parseHex(tok('light')), near * 4))).toBeGreaterThan(cap);
+    const near = constant('src/effects/caustics.wgsl', 'LIGHT_NEAR_MAX');
+    expect(luminance(addLight(ground, parseHex(tok('caustic')), near * 4))).toBeGreaterThan(cap);
   });
 });
 

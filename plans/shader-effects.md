@@ -57,10 +57,13 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
   it. `main.ts` measures the blocks on wrap, on resize and when a `<details>` opens or closes.
 - **The effects:**
   1. **Ripples.** As now: ripples and the scroll distortion. It stays the only effect that draws nothing at rest.
-  2. **Godrays.** A warm light sits behind the page near the top of the view and drifts slowly from side to side.
-     Rays fan out from it across the ground, and every solid pixel casts a shadow in them: the gaps between words
-     and between cards let light through. Done by marching from each pixel towards the light (48 samples) over the
-     mask.
+  2. **Godrays.** A warm light sits behind the page at the mouse; with no pointer it rests near the top of the view
+     and drifts slowly from side to side. Rays fan out from it across the ground, and every solid pixel casts a shadow
+     in them: the gaps between words and between cards let light through. Done by marching from each pixel towards
+     the light (48 samples) over the page texture itself, so a letter's shadow is its own shape.
+     Changed 2026-11-28 at Chris's word, after landing: the light follows the mouse (it drifted on its own), the march
+     reads the page's pixels (it read the blurred outline), and the ground beside text is no longer held dim, since
+     the visitor sets how bright it is by moving the mouse. Criterion 6 holds Godrays to the slab edges only.
   3. **Cobwebs.** Webs sit in the corners between neighbouring boxes and where boxes meet the edges of sections,
      each with radial threads and a spiral, drawn behind the content and anchored to the page. Moving the pointer
      quickly through a web tears it: it sags and fades over 0.6 s. It grows back 20 s later.
@@ -116,7 +119,8 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
    no new drop.
 5. **Content is left alone.** For every new effect but Rain, every pixel inside each card, inset by 4 CSS px, is
    identical to the plain page's, at 1280 by 800, ratio 2.
-6. **Contrast as drawn.** For each effect that brightens the ground (Godrays, Smoke and fire, Water, Neon, Caustics),
+6. **Contrast as drawn.** For each effect that brightens the ground (Smoke and fire, Water, Neon, Caustics; Godrays is
+   held only at slab edges, see its entry above),
    after a stepped run with its light at its brightest point (the test API holds it there), every pixel in the view that the plain page
    draws as ground, within 5 CSS px of content, is drawn with a luminance under the cap that keeps the dimmest text at 7:1.
    The check is over the whole view, not the boxes of text: flames and water lie outside every such box.

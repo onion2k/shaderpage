@@ -49,7 +49,7 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   control), `frame.ts` (per frame: expire, ease, say whether to draw and whether to ask for more; an ambient effect
   always asks), `uniforms.ts` (the one uniform layout, packed), `boxes.ts` (the page's blocks to webs' corners, neon tube
   lines, fire's fuel lines and the shader's rectangles, each list capped), `colour.ts` (reads a token's colour text),
-  `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light's drift, the neon flicker), `webs.ts` (the
+  `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light: at the mouse, drifting with no pointer; the neon flicker), `webs.ts` (the
   cobwebs' tearing and regrowth), `sim.ts` (what the three simulations share: fixed steps from the clock, the page's move
   in whole cells, a pointer path as points), `snow.ts` (the flakes a view holds and how they start, the fixed steps, the page's move in CSS pixels, the brush), `smoke.ts`, `water.ts` (each simulation's script side),
   `sources.ts` (each effect's WGSL, joined behind the shared file). The shaders: `common.wgsl` (the shared struct, the
@@ -142,7 +142,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 
 - **Quick check** holds formatting, types, lint and the unit tests, including: criterion 12 (`test/tokens.test.ts`:
   every text pairing 7:1, every edge and focus ring 3:1, at rest and with the ripple's brightest highlight added
-  (the ripple's strength read from `ripples.wgsl`); for each effect that brightens the ground, its near-content cap and
+  (the ripple's strength read from `ripples.wgsl`); for each effect that brightens the ground, its near-content cap (all but Godrays) and
   its slab-edge cap read from its `.wgsl` file; and no colour literal in `site.css` or `index.html`),
   criterion 13 (`test/motion.test.ts`: no animation, transition, keyframes or smooth scrolling outside a
   `prefers-reduced-motion: no-preference` block, in `src/styles/*.css` and any `<style>`), criterion 14 and the
@@ -222,8 +222,12 @@ says the figure before and after.
 - The pre-commit hook is the quick check only; `npm run check` is run by hand.
 - **Criterion 6 (contrast as drawn) holds text on the ground and the edges of slabs (cards, the hero button, a
   form's fields), not everything drawn.** Cobweb threads and snow are outside it: a thread or a flake can be brighter
-  than the ground beside type, and no test holds a ratio for them. The lit effects (Godrays, Smoke and fire, Water, Neon,
+  than the ground beside type, and no test holds a ratio for them. The lit effects (Smoke and fire, Water, Neon,
   Caustics) are held over the whole view, within 5 CSS px of content.
+- **Godrays does not hold text on the ground to 7:1.** At Chris's word (2026-11-28) its light is at the mouse and is
+  not dimmed beside text, and its shadows are cast by the page's own pixels, not the blurred outline: a visitor sets
+  how bright the ground beside the text is by where they put the mouse. Only the slab edges (3:1) are still held, and
+  the smoke test holds that the light does reach the ground beside text, so the exemption is seen.
 - **Rain moves pixels.** It bends the page beneath its drops by up to 6 CSS px, so text under a drop is displaced, and it
   is the one effect that criterion 5 (content left alone) does not hold.
 - **Simulation state is lost on resize.** Snow, smoke and water are made again at the new grid size (and when their
