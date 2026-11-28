@@ -14,9 +14,19 @@ import {
   FLAKE_BYTES,
   FLAKE_FLOATS,
   FLAKE_OFFSETS,
+  GUST_FIRST,
+  GUST_JITTER,
+  GUST_LENGTH,
+  GUST_PEAK,
+  GUST_SLOT,
   LAND_BAND,
   LAND_CHANCE,
+  LIFT_FROM,
+  LIFT_FULL,
   MAX_BRUSH,
+  MAX_WIND,
+  POINTER_REACH,
+  CALM_WIND,
   RADIUS_RANGE,
   REST_RANGE,
   SCROLL_UNIT,
@@ -25,8 +35,15 @@ import {
   SNOW_CELL,
   SNOW_STEP,
   SPEED_RANGE,
+  SWIRL_WAVES,
+  WIND_CONSTANTS,
+  breezeAt,
   createSnow,
   flakesFor,
+  gustAt,
+  gustLevel,
+  pointerWind,
+  windAt,
   initialFlakes,
   packSim,
   snowGrid,
@@ -300,6 +317,8 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
       shift: { x: -3, y: -200 },
       brushes: 5,
       radius: 24,
+      gust: -140,
+      pointer: { x: 300, y: 200, vx: 900, vy: -50 },
     });
     expect(view.getFloat32(sim.fields.view.offset, true)).toBe(1280);
     expect(view.getFloat32(sim.fields.view.offset + 4, true)).toBe(800);
@@ -309,15 +328,20 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
     expect(view.getFloat32(sim.fields.shift.offset + 4, true)).toBe(-200);
     expect(view.getUint32(sim.fields.brushes.offset, true)).toBe(5);
     expect(view.getFloat32(sim.fields.radius.offset, true)).toBe(24);
+    expect(view.getFloat32(sim.fields.gust.offset, true)).toBe(-140);
+    expect(view.getFloat32(sim.fields.pointer.offset, true)).toBe(300);
+    expect(view.getFloat32(sim.fields.pointer.offset + 4, true)).toBe(200);
+    expect(view.getFloat32(sim.fields.pointer.offset + 8, true)).toBe(900);
+    expect(view.getFloat32(sim.fields.pointer.offset + 12, true)).toBe(-50);
   });
 
   it('has the same Flake record in the step and in the draw, where the script writes it', () => {
     const a = structLayout(step, 'Flake');
     const b = structLayout(flakesWgsl, 'Flake');
     expect(b).toEqual(a);
-    for (const name of ['pos', 'kick', 'timer', 'life', 'mode', 'gen', 'radius', 'speed', 'phase']) {
+    for (const name of ['pos', 'kick', 'timer', 'life', 'mode', 'gen', 'radius', 'speed', 'phase', 'vel']) {
       const offset = a.fields[name].offset / 4;
-      const key = name === 'pos' ? 'x' : name === 'kick' ? 'kickX' : name;
+      const key = name === 'pos' ? 'x' : name === 'kick' ? 'kickX' : name === 'vel' ? 'vx' : name;
       expect(FLAKE_OFFSETS[key as keyof typeof FLAKE_OFFSETS], name).toBe(offset);
     }
     expect(a.size).toBe(FLAKE_BYTES);
@@ -334,6 +358,47 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
     expect(constant(flakesWgsl, 'FADE_SECONDS')).toBe(FADE_SECONDS);
   });
 
+  it('has the wind’s numbers where the script says them, so that the shader’s wind is the script’s', () => {
+    for (const [name, value] of Object.entries({
+      GUST_FIRST,
+      GUST_SLOT,
+      GUST_JITTER,
+      GUST_LENGTH_MIN: GUST_LENGTH.min,
+      GUST_LENGTH_MAX: GUST_LENGTH.max,
+      GUST_PEAK_MIN: GUST_PEAK.min,
+      GUST_PEAK_MAX: GUST_PEAK.max,
+      LIFT_FROM,
+      LIFT_FULL,
+      POINTER_REACH,
+    })) {
+      expect(constant(step, name), name).toBe(value);
+    }
+    for (const [name, value] of Object.entries(WIND_CONSTANTS)) {
+      expect(constant(step, name), name).toBeCloseTo(value, 6);
+    }
+    expect(step).toMatch(/fn\s+wind_at/);
+  });
+
+  it('gives the swirl’s three waves the same direction, length, rate, phase and weight in both', () => {
+    const waves = [...step.matchAll(/WAVES_(\w+)\s*=\s*array<f32,\s*3>\(([^)]*)\)/g)];
+    expect(waves.map((m) => m[1]).sort()).toEqual(['ANGLE', 'LENGTH', 'PHASE', 'RATE', 'WEIGHT']);
+    for (const m of waves) {
+      const key = m[1].toLowerCase() as 'angle' | 'length' | 'phase' | 'rate' | 'weight';
+      const values = m[2].split(',').map(Number);
+      expect(values, m[1]).toHaveLength(3);
+      SWIRL_WAVES.forEach((w, i) => expect(values[i], `${m[1]} ${i}`).toBeCloseTo(w[key], 6));
+    }
+  });
+
+  it('draws a glint from the token, a four-point star, and shades each flake brighter toward the upper left', () => {
+    expect(flakesWgsl).toMatch(/@vertex\s+fn\s+glint_vs/);
+    expect(flakesWgsl).toMatch(/@fragment\s+fn\s+glint_fs/);
+    expect(read('snow.wgsl')).toMatch(/u\.tint2/);
+    expect(flakesWgsl).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(read('snow.wgsl')).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(step).not.toMatch(/Math\.random|random\s*\(/i);
+  });
+
   it('draws each flake as an instanced quad into a layer, and every chance is a hash of the flake and the step', () => {
     expect(flakesWgsl).toMatch(/@vertex\s+fn\s+flake_vs/);
     expect(flakesWgsl).toMatch(/@fragment\s+fn\s+flake_fs/);
@@ -345,5 +410,205 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
     expect(step).not.toMatch(/margolus|parity|shallow|melt/i);
     expect(read('solid.wgsl')).not.toMatch(/shallow|KIND_TEXT|MODE_SNOW/);
     expect(read('snow.wgsl')).not.toMatch(/occupied|cover\(/);
+  });
+});
+
+describe('the wind', () => {
+  const places: [number, number][] = [
+    [0, 0],
+    [640, 400],
+    [1280, 800],
+    [333, 721],
+    [-50, 900],
+  ];
+  const times = Array.from({ length: 2400 }, (_, i) => i * 0.25);
+
+  it('is bounded: never more than MAX_WIND CSS px a second, anywhere, at any time, held gust or not', () => {
+    let worst = 0;
+    for (const t of times)
+      for (const [x, y] of places)
+        for (const held of [0, GUST_PEAK.max, -GUST_PEAK.max]) {
+          const w = windAt(x, y, t, held);
+          expect(Number.isFinite(w.x) && Number.isFinite(w.y)).toBe(true);
+          worst = Math.max(worst, Math.hypot(w.x, w.y));
+        }
+    expect(worst).toBeLessThanOrEqual(MAX_WIND);
+    expect(worst).toBeGreaterThan(GUST_PEAK.max * 0.9);
+  });
+
+  it('is smooth in time: a hundredth of a second moves it by under 7 CSS px a second', () => {
+    for (const [x, y] of places)
+      for (let t = 0; t < 120; t += 0.01) {
+        const a = windAt(x, y, t);
+        const b = windAt(x, y, t + 0.01);
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(7);
+      }
+  });
+
+  it('is smooth in space: a CSS pixel apart it differs by under 8 CSS px a second', () => {
+    for (let t = 0; t < 120; t += 0.7)
+      for (let x = 0; x < 1280; x += 37)
+        for (let y = 0; y < 800; y += 53) {
+          const a = windAt(x, y, t);
+          const b = windAt(x + 1, y + 1, t);
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(8);
+        }
+  });
+
+  it('is the same every time: a hash of the gust’s index, never Math.random', () => {
+    const a = times.map((t) => windAt(200, 300, t));
+    const b = times.map((t) => windAt(200, 300, t));
+    expect(a).toEqual(b);
+    expect(gustAt(3)).toEqual(gustAt(3));
+  });
+
+  it('eddies: at one moment in a gust the wind differs from place to place, and does not blow as one sheet', () => {
+    const k = 2;
+    const g = gustAt(k);
+    const t = g.start + g.length / 2;
+    const winds = [];
+    for (let x = 0; x < 1280; x += 80) for (let y = 0; y < 800; y += 80) winds.push(windAt(x, y, t));
+    const mean = winds.reduce((s, w) => s + w.x, 0) / winds.length;
+    const spread = Math.sqrt(winds.reduce((s, w) => s + (w.x - mean) ** 2, 0) / winds.length);
+    expect(spread, 'spread of the horizontal wind').toBeGreaterThan(10);
+    const ys = winds.map((w) => w.y);
+    expect(Math.max(...ys) - Math.min(...ys), 'the vertical wind swings both ways').toBeGreaterThan(20);
+    expect(winds.some((w) => w.y < -5) && winds.some((w) => w.y > 5)).toBe(true);
+  });
+
+  it('has a breeze that changes slowly: under 3 CSS px a second over a second, and different over tens of seconds', () => {
+    const xs: number[] = [];
+    for (let t = 0; t < 120; t += 0.5) {
+      const a = breezeAt(t);
+      const b = breezeAt(t + 1);
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(3);
+      xs.push(a.x);
+    }
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(12);
+    expect(Math.max(...xs.map(Math.abs))).toBeLessThanOrEqual(CALM_WIND);
+    // It turns over in tens of seconds, not in a few.
+    expect(Math.abs(breezeAt(10).x - breezeAt(0).x)).toBeLessThan(25);
+  });
+
+  it('has no gust while the clock is before the first one, and only the calm wind', () => {
+    for (let t = 0; t < GUST_FIRST; t += 0.25) {
+      expect(gustLevel(t), `at ${t}`).toBe(0);
+      for (const [x, y] of places)
+        expect(Math.hypot(windAt(x, y, t).x, windAt(x, y, t).y)).toBeLessThanOrEqual(CALM_WIND);
+    }
+    expect(gustAt(0).start).toBeGreaterThanOrEqual(GUST_FIRST);
+  });
+
+  it('has gusts every 6 to 15 s, each lasting 1.5 to 4 s, between the strengths, either way, one at a time', () => {
+    const gusts = Array.from({ length: 400 }, (_, k) => gustAt(k));
+    for (let k = 0; k < gusts.length; k++) {
+      const g = gusts[k];
+      expect(g.length).toBeGreaterThanOrEqual(GUST_LENGTH.min);
+      expect(g.length).toBeLessThanOrEqual(GUST_LENGTH.max);
+      expect(Math.abs(g.strength)).toBeGreaterThanOrEqual(GUST_PEAK.min);
+      expect(Math.abs(g.strength)).toBeLessThanOrEqual(GUST_PEAK.max);
+      if (k > 0) {
+        const gap = g.start - gusts[k - 1].start;
+        expect(gap, `gap before gust ${k}`).toBeGreaterThanOrEqual(6);
+        expect(gap, `gap before gust ${k}`).toBeLessThanOrEqual(15);
+        expect(g.start, 'one at a time').toBeGreaterThan(gusts[k - 1].start + gusts[k - 1].length);
+      }
+    }
+    expect(gusts.some((g) => g.strength > 0) && gusts.some((g) => g.strength < 0)).toBe(true);
+    // The slots add up as the constants say.
+    expect(GUST_SLOT - GUST_JITTER).toBeGreaterThanOrEqual(6);
+    expect(GUST_SLOT + GUST_JITTER).toBeLessThanOrEqual(15);
+    expect(GUST_SLOT).toBeGreaterThan(GUST_JITTER + GUST_LENGTH.max);
+  });
+
+  it('puts the gust’s level at its strength at its middle and nothing outside it', () => {
+    const g = gustAt(5);
+    expect(gustLevel(g.start + g.length / 2)).toBeCloseTo(g.strength, 6);
+    expect(gustLevel(g.start - 0.01)).toBe(0);
+    expect(gustLevel(g.start + g.length + 0.01)).toBe(0);
+    expect(Math.abs(gustLevel(g.start + g.length * 0.1))).toBeLessThan(Math.abs(g.strength) * 0.15);
+  });
+
+  it('blows with the gust’s sign at its middle, and a held gust blows at its own strength without waiting for the timeline', () => {
+    const g = gustAt(4);
+    const t = g.start + g.length / 2;
+    let sum = 0;
+    for (let x = 0; x < 1280; x += 40) for (let y = 0; y < 800; y += 40) sum += windAt(x, y, t).x;
+    expect(Math.sign(sum)).toBe(Math.sign(g.strength));
+    let held = 0;
+    for (let x = 0; x < 1280; x += 40) for (let y = 0; y < 800; y += 40) held += windAt(x, y, 0.1, 150).x;
+    expect(held / (32 * 20)).toBeGreaterThan(100);
+    let heldBack = 0;
+    for (let x = 0; x < 1280; x += 40) for (let y = 0; y < 800; y += 40) heldBack += windAt(x, y, 0.1, -150).x;
+    expect(heldBack / (32 * 20)).toBeLessThan(-100);
+  });
+
+  it('lifts resting flakes only in a strong gust: the lift starts under the strongest gusts and well above the breeze', () => {
+    expect(LIFT_FROM).toBeGreaterThan(CALM_WIND * 3);
+    expect(LIFT_FULL).toBeGreaterThan(LIFT_FROM);
+    expect(LIFT_FULL).toBeLessThanOrEqual(GUST_PEAK.max);
+    expect(LIFT_FROM).toBeLessThan(GUST_PEAK.max);
+  });
+});
+
+describe('the pointer’s wind', () => {
+  it('blows along the pointer’s velocity, strongest at the pointer, gone at 80 CSS px', () => {
+    const at = { x: 400, y: 300, vx: 1200, vy: 0 };
+    const near = pointerWind(410, 300, at);
+    const far = pointerWind(400 + POINTER_REACH * 0.6, 300, at);
+    expect(near.x).toBeGreaterThan(far.x);
+    expect(far.x).toBeGreaterThan(0);
+    expect(pointerWind(400 + POINTER_REACH, 300, at)).toEqual({ x: 0, y: 0 });
+    expect(pointerWind(400, 300 + 200, at)).toEqual({ x: 0, y: 0 });
+    expect(Math.abs(near.y)).toBe(0);
+  });
+
+  it('is bounded however fast the pointer goes, and nothing when it is still', () => {
+    const fast = pointerWind(400, 300, { x: 400, y: 300, vx: 50000, vy: -50000 });
+    expect(Math.hypot(fast.x, fast.y)).toBeLessThanOrEqual(MAX_WIND);
+    expect(pointerWind(400, 300, { x: 400, y: 300, vx: 0, vy: 0 })).toEqual({ x: 0, y: 0 });
+  });
+
+  it('is read from the brush: the plan carries where the pointer is and how fast it is going', () => {
+    const snow = createSnow();
+    snow.reset(0, 0);
+    snow.plan(0, { x: 0, y: 0 }, 100);
+    expect(snow.plan(0.05, { x: 0, y: 0 }, 100).pointer).toEqual({ x: 0, y: 0, vx: 0, vy: 0 });
+    snow.brush({ x: 100, y: 100 }, 0.1);
+    snow.brush({ x: 140, y: 100 }, 0.12);
+    snow.brush({ x: 180, y: 100 }, 0.14);
+    const p = snow.plan(0.15, { x: 0, y: 0 }, 100).pointer;
+    expect(p.x).toBe(180);
+    expect(p.vx).toBeGreaterThan(1000);
+    expect(p.vx).toBeLessThan(2500);
+    expect(Math.abs(p.vy)).toBeLessThan(1);
+    // Gone still: no wind from a pointer that stopped.
+    expect(snow.plan(0.6, { x: 0, y: 0 }, 100).pointer.vx).toBe(0);
+  });
+
+  it('has no wind from a pointer that left, nor from a move with no time between its readings', () => {
+    const snow = createSnow();
+    snow.reset(0, 0);
+    snow.plan(0, { x: 0, y: 0 }, 100);
+    snow.brush({ x: 100, y: 100 }, 0.1);
+    snow.brush({ x: 200, y: 100 }, 0.1);
+    expect(snow.plan(0.11, { x: 0, y: 0 }, 100).pointer.vx).toBe(0);
+    snow.brush({ x: 100, y: 100 }, 0.12);
+    snow.brush({ x: 160, y: 100 }, 0.13);
+    snow.leave();
+    expect(snow.plan(0.14, { x: 0, y: 0 }, 100).pointer.vx).toBe(0);
+  });
+});
+
+describe('a held gust', () => {
+  it('is in the plan until it is let go', () => {
+    const snow = createSnow();
+    snow.reset(0, 0);
+    snow.plan(0, { x: 0, y: 0 }, 100);
+    expect(snow.plan(0.1, { x: 0, y: 0 }, 100).gust).toBe(0);
+    snow.hold(140);
+    expect(snow.plan(0.2, { x: 0, y: 0 }, 100).gust).toBe(140);
+    snow.hold(null);
+    expect(snow.plan(0.3, { x: 0, y: 0 }, 100).gust).toBe(0);
   });
 });

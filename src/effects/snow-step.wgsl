@@ -8,7 +8,13 @@
 // that falls off the bottom of the view starts again at the top too. A resting flake whose surface has gone (the page
 // moved under it, or changed) falls again, and the pointer's brush knocks resting flakes within its radius loose, up and
 // aside, and they fall again. Nothing piles: flakes rest one by one, side by side or over one another. A flake
-// resting on the page moves with it by `shift`; a falling one does not. Every chance is a hash of the flake's index and
+// resting on the page moves with it by `shift`; a falling one does not.
+//
+// Wind (Chris, 2026-11-28): `wind_at` is src/effects/snow.ts's `windAt` written again (the constants are held equal by
+// test/snow.test.ts): a breeze, a gust every 6 to 15 s hashed from its slot, and a divergence-free swirl, plus the
+// pointer's own wind. A falling flake takes it with a lag that grows with its size (`vel` eases to the wind's push, the
+// small ones pushed more); in a strong gust a resting flake on an exposed edge (the windward end first) may be lifted and
+// blown away, and it lands again where the wind is calm. Every chance is a hash of the flake's index and
 // the step number, so a stepped test gets the same picture every run. Draw: snow-flakes.wgsl. A module of its own.
 
 struct Flake {
@@ -21,6 +27,7 @@ struct Flake {
   radius: f32,      // CSS pixels, its own for good
   speed: f32,       // CSS px a second it falls at, its own for good
   phase: f32,       // where its sway is, radians
+  vel: vec2f,       // falling: CSS px a second it is moving at now, easing to what the wind and its fall ask; 0 at rest
 };
 struct Sim {
   view: vec2f,      // the view, CSS pixels
@@ -29,6 +36,8 @@ struct Sim {
   shift: vec2f,     // CSS pixels to move resting flakes by, for shift_flakes
   brushes: u32,     // brush points to knock with, this step
   radius: f32,      // the brush's, CSS pixels
+  gust: f32,        // a gust held by a test, CSS px a second, signed; 0 for none
+  pointer: vec4f,   // where the pointer is (CSS pixels from the view's corner) and its velocity, CSS px a second
 };
 @group(0) @binding(0) var<uniform> sim: Sim;
 @group(0) @binding(1) var<storage, read_write> flakes: array<Flake>;
@@ -56,6 +65,39 @@ const PAD: f32 = 0.25;
 const SUPPORT: f32 = 2.5;
 // The samples that look a disc over are this far apart: under a cell, so that no cell the disc touches is missed.
 const STRIDE: f32 = 0.8;
+
+// The wind: the same numbers as snow.ts's (GUST_*, LIFT_*, POINTER_REACH, WIND_CONSTANTS, SWIRL_WAVES).
+const GUST_FIRST: f32 = 5.0;
+const GUST_SLOT: f32 = 10.5;
+const GUST_JITTER: f32 = 4.5;
+const GUST_LENGTH_MIN: f32 = 1.5;
+const GUST_LENGTH_MAX: f32 = 4.0;
+const GUST_PEAK_MIN: f32 = 70.0;
+const GUST_PEAK_MAX: f32 = 170.0;
+const BREEZE_A: f32 = 12.0;
+const BREEZE_B: f32 = 7.0;
+const BREEZE_Y: f32 = 2.5;
+const SWIRL_CALM: f32 = 5.0;
+const SWIRL_GUST: f32 = 60.0;
+const GUST_SPREAD: f32 = 0.4;
+const POINTER_REACH: f32 = 80.0;
+const POINTER_GAIN: f32 = 0.3;
+const POINTER_CAP: f32 = 260.0;
+const WAVES_ANGLE = array<f32, 3>(0.35, 2.1, 4.0);
+const WAVES_LENGTH = array<f32, 3>(210.0, 130.0, 80.0);
+const WAVES_RATE = array<f32, 3>(0.9, -1.3, 1.9);
+const WAVES_PHASE = array<f32, 3>(0.4, 2.0, 4.1);
+const WAVES_WEIGHT = array<f32, 3>(0.5, 0.3, 0.2);
+const TAU: f32 = 6.2831855;
+// A resting flake is lifted from LIFT_FROM CSS px a second of sideways wind, fully by LIFT_FULL, at up to LIFT_RATE a
+// second on the windward end of a surface; the wind looks LIFT_REACH px along it. A lifted flake may not land for
+// LIFT_GRACE seconds, and cannot land while it is blown sideways faster than LAND_SPEED.
+const LIFT_FROM: f32 = 95.0;
+const LIFT_FULL: f32 = 150.0;
+const LIFT_RATE: f32 = 1.8;
+const LIFT_REACH: f32 = 24.0;
+const LIFT_GRACE: f32 = 0.4;
+const LAND_SPEED: f32 = 70.0;
 
 fn pcg(v: u32) -> u32 {
   let s = v * 747796405u + 2891336453u;
@@ -96,6 +138,60 @@ fn seated(p: vec2f, r: f32) -> vec2f {
   return q;
 }
 
+// The strength of the gust at time t, CSS px a second, signed: 0 before the first gust and between gusts.
+fn gust_level(t: f32) -> f32 {
+  if (t < GUST_FIRST) { return 0.0; }
+  let k = u32(floor((t - GUST_FIRST) / GUST_SLOT));
+  let start = GUST_FIRST + GUST_SLOT * f32(k) + GUST_JITTER * chance(k, 21u);
+  let length = GUST_LENGTH_MIN + (GUST_LENGTH_MAX - GUST_LENGTH_MIN) * chance(k, 22u);
+  let u = (t - start) / length;
+  if (u < 0.0 || u >= 1.0) { return 0.0; }
+  let peak = GUST_PEAK_MIN + (GUST_PEAK_MAX - GUST_PEAK_MIN) * chance(k, 23u);
+  let s = sin(3.1415927 * u);
+  return select(peak, -peak, chance(k, 24u) < 0.5) * s * s;
+}
+
+// The wind at a place and a time, CSS px a second: the breeze, the gust (stronger here than there) and the swirl.
+fn wind_at(p: vec2f, t: f32) -> vec2f {
+  var level = gust_level(t);
+  if (sim.gust != 0.0) { level = sim.gust; }
+  let breeze = vec2f(
+    BREEZE_A * sin(TAU * t / 53.0 + 0.6) + BREEZE_B * sin(TAU * t / 31.0 + 2.2),
+    BREEZE_Y * sin(TAU * t / 41.0 + 1.1));
+  let amp = SWIRL_CALM + SWIRL_GUST * min(1.0, abs(level) / GUST_PEAK_MAX);
+  var swirl = vec2f(0.0);
+  for (var w = 0; w < 3; w++) {
+    let d = vec2f(cos(WAVES_ANGLE[w]), sin(WAVES_ANGLE[w]));
+    let c = cos(TAU / WAVES_LENGTH[w] * dot(d, p) + WAVES_RATE[w] * t + WAVES_PHASE[w]) * amp * WAVES_WEIGHT[w];
+    swirl += vec2f(d.y, -d.x) * c;
+  }
+  let spread = 1.0 + GUST_SPREAD * sin(0.021 * p.x + 0.013 * p.y - 0.7 * t);
+  return breeze + vec2f(level * spread, 0.0) + swirl;
+}
+
+// The wind the pointer makes at a place: along its velocity, fading to nothing POINTER_REACH px away.
+fn pointer_wind(p: vec2f) -> vec2f {
+  let d = distance(p, sim.pointer.xy);
+  if (d >= POINTER_REACH) { return vec2f(0.0); }
+  let fall = (1.0 - d / POINTER_REACH) * (1.0 - d / POINTER_REACH);
+  var w = sim.pointer.zw * POINTER_GAIN * fall;
+  let m = length(w);
+  if (m > POINTER_CAP) { w *= POINTER_CAP / m; }
+  return w;
+}
+
+// How exposed a resting flake is to a wind blowing along `dir` (-1 or 1): 1 at the windward end of what it rests on, less
+// the further along the surface it is, down to 0.15 deep in it. Looks upwind for the surface under the flake.
+fn exposure(p: vec2f, dir: f32, r: f32) -> f32 {
+  var run = 0.0;
+  for (var k = 1; k <= 6; k++) {
+    let q = p + vec2f(-dir * LIFT_REACH / 6.0 * f32(k), r + 1.0);
+    if (!solid_at(q)) { break; }
+    run += 1.0;
+  }
+  return 1.0 - 0.85 * run / 6.0;
+}
+
 // The flake starting again: at the top, at a random x, a little above the view and each its own distance, so that they
 // do not come in a row.
 fn restarted(old: Flake, i: u32) -> Flake {
@@ -104,6 +200,7 @@ fn restarted(old: Flake, i: u32) -> Flake {
   let a = i * 2654435761u + f.gen * 40503u;
   f.pos = vec2f(chance(a, 11u) * sim.view.x, -f.radius - 40.0 * chance(a, 12u));
   f.kick = vec2f(0.0);
+  f.vel = vec2f(0.0);
   f.timer = 0.0;
   f.life = 0.0;
   f.mode = 0u;
@@ -118,12 +215,17 @@ fn update(@builtin(global_invocation_id) id: vec3u) {
   let r = f.radius;
 
   if (f.mode == 0u) {
-    // Falling: the sway, the wander and (after a knock) the throw, then the fall.
+    // Falling: the wind, with a lag that grows with the flake's size, the sway, the wander and (after a knock) the throw.
     let t = f32(sim.step) * DT;
     let rate = 0.5 + 0.006 * f.speed;
+    let push = wind_at(f.pos, t) + pointer_wind(f.pos);
+    let blown = 1.3 - 0.15 * r;
+    let lag = 0.15 + 0.12 * (r - 2.0);
+    let aim = vec2f(SWAY * cos(t * rate + f.phase) + blown * push.x, f.speed + 0.5 * blown * push.y);
+    f.vel += (aim - f.vel) * (1.0 - exp(-DT / lag));
     var d = vec2f(
-      SWAY * cos(t * rate + f.phase) * DT + (chance(i * 7919u + 3u, sim.step) - 0.5) * 2.0 * WANDER,
-      f.speed * DT);
+      f.vel.x * DT + (chance(i * 7919u + 3u, sim.step) - 0.5) * 2.0 * WANDER,
+      f.vel.y * DT);
     let thrown = f.timer > 0.0;
     if (thrown) {
       d += f.kick * DT;
@@ -139,10 +241,11 @@ fn update(@builtin(global_invocation_id) id: vec3u) {
       f = restarted(f, i);
     } else {
       f.pos = q;
-      if (!thrown && !blocked(q, r) && blocked(q + vec2f(0.0, LAND_BAND), r)
+      if (!thrown && abs(f.vel.x) < LAND_SPEED && !blocked(q, r) && blocked(q + vec2f(0.0, LAND_BAND), r)
           && chance(i * 104729u + 17u, sim.step ^ 0x9e3779b9u) < LAND_CHANCE) {
         f.pos = seated(q, r);
         f.mode = 1u;
+        f.vel = vec2f(0.0);
         f.timer = 0.0;
         f.life = REST_MIN + (REST_MAX - REST_MIN) * chance(i * 31u + f.gen, 0x51ed270bu);
       }
@@ -152,6 +255,19 @@ fn update(@builtin(global_invocation_id) id: vec3u) {
     var knocked = false;
     for (var k = 0u; k < sim.brushes; k++) {
       if (distance(f.pos, brush[k].xy) < sim.radius) { knocked = true; }
+    }
+    // A strong gust lifts a resting flake (not a fading one) off an exposed edge, the windward end first.
+    var lifted = false;
+    var gone = vec2f(0.0);
+    if (f.mode == 1u && !knocked) {
+      let t = f32(sim.step) * DT;
+      gone = wind_at(f.pos, t) + pointer_wind(f.pos);
+      let blown = 1.3 - 0.15 * r;
+      let force = clamp((abs(gone.x) * blown - LIFT_FROM) / (LIFT_FULL - LIFT_FROM), 0.0, 1.0);
+      if (force > 0.0) {
+        let odds = force * exposure(f.pos, sign(gone.x), r) * LIFT_RATE * DT;
+        lifted = chance(i * 9973u + f.gen, sim.step ^ 0x7f4a7c15u) < odds;
+      }
     }
     // Content that has moved onto the flake (a little, for the page's move is not a whole cell), or nothing under it.
     let lost = blocked(f.pos, max(r - 1.5, 0.5)) || !blocked(f.pos + vec2f(0.0, SUPPORT), r);
@@ -163,6 +279,11 @@ fn update(@builtin(global_invocation_id) id: vec3u) {
       f.mode = 0u;
       f.timer = GRACE;
       f.kick = vec2f(side * (30.0 + 40.0 * h), -(50.0 + 50.0 * chance(i + 99u, sim.step)));
+    } else if (lifted) {
+      f.mode = 0u;
+      f.timer = LIFT_GRACE;
+      f.kick = vec2f(0.0);
+      f.vel = vec2f(gone.x * 0.5, -(30.0 + 50.0 * chance(i + 7u, sim.step)));
     } else if (lost) {
       f.mode = 0u;
       f.timer = 0.0;

@@ -133,7 +133,18 @@ describe('the colours the effects are handed (plans/shader-effects.md, decision 
         expect(tokens.has(name), `${id}: --${name}`).toBe(true);
       }
     }
-    for (const name of ['light', 'web', 'neon-warm', 'neon-cool', 'caustic', 'snow', 'flame', 'smoke', 'water'])
+    for (const name of [
+      'light',
+      'web',
+      'neon-warm',
+      'neon-cool',
+      'caustic',
+      'snow',
+      'snow-glint',
+      'flame',
+      'smoke',
+      'water',
+    ])
       expect(tokens.has(name), name).toBe(true);
   });
 
@@ -142,7 +153,7 @@ describe('the colours the effects are handed (plans/shader-effects.md, decision 
     expect(TINTS.cobwebs).toEqual({ tint: 'web' });
     expect(TINTS.neon).toEqual({ tint: 'neon-warm', tint2: 'neon-cool' });
     expect(TINTS.caustics).toEqual({ tint: 'caustic' });
-    expect(TINTS.snow).toEqual({ tint: 'snow' });
+    expect(TINTS.snow).toEqual({ tint: 'snow', tint2: 'snow-glint' });
     expect(TINTS.smoke).toEqual({ tint: 'flame', tint2: 'smoke' });
     expect(TINTS.water).toEqual({ tint: 'water' });
     expect(TINTS.rain).toEqual({ tint: 'text' });

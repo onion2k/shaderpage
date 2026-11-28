@@ -456,7 +456,7 @@ function start(): void {
         const now = clock.now();
         if (lastSweep) webs.sweep(lastSweep, here, now, now - lastSweep.at);
         lastSweep = { ...here, at: now };
-        snow.brush({ x: event.clientX - r.left, y: event.clientY - r.top });
+        snow.brush({ x: event.clientX - r.left, y: event.clientY - r.top }, clock.now());
         smoke.stir({ x: event.clientX - r.left, y: event.clientY - r.top }, now);
         if (event.buttons !== 0) water.pour({ x: event.clientX - r.left, y: event.clientY - r.top });
         if (ripples.move(event.clientX - r.left, event.clientY - r.top, r.width, r.height, clock.now())) schedule();
@@ -633,6 +633,7 @@ function start(): void {
       });
     },
     gust: (point) => smoke.hold(point),
+    wind: (strength) => snow.hold(strength),
     pour: (point) => water.pour(point),
     read: (request) => (session ? session.renderer.read(request) : Promise.resolve(null)),
     loseDevice: () => session?.renderer.device.destroy(),

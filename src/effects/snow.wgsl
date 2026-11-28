@@ -7,7 +7,8 @@
 // How much of the far flakes' snow shows.
 const FAR_OPACITY: f32 = 0.34;
 
-// The layer of the nearer flakes: one channel, coverage, at the canvas's size.
+// The layer of the nearer flakes, at the canvas's size: red is coverage, green coverage times the flakes' shade (so the
+// colour of the flakes is the token times green, as the flakes lie over one another), blue the glints (the second token).
 @group(2) @binding(0) var flake_layer: texture_2d<f32>;
 
 // Three layers of large, soft flakes far behind: each is a cell of the layer's size holding one flake, the layer drifting
@@ -44,7 +45,8 @@ fn far_flakes(p: vec2f, time: f32) -> f32 {
   lit = mix(lit, u.tint.rgb, FAR_OPACITY * far_flakes(css, u.time));
 
   // The flakes: the layer is the canvas's own size, so the pixel being drawn is the pixel to read.
-  let coverage = textureLoad(flake_layer, vec2i(v.pos.xy), 0).r;
-  lit = mix(lit, u.tint.rgb, coverage);
+  let seen = textureLoad(flake_layer, vec2i(v.pos.xy), 0);
+  lit = lit * (1.0 - seen.r) + u.tint.rgb * seen.g;
+  lit = mix(lit, u.tint2.rgb, seen.b);
   return over(c, lit);
 }

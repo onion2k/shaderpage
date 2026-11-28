@@ -81,6 +81,16 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
      on two state textures, heaps that slid off slopes and melted after 25 s), because the pixel snow did not look
      like snow. He pointed to his earlier site, https://snowfall.ooer.com/, as the look. The grid, the one-cell-deep
      rule for body text and the melt are gone.*
+     *Changed again 2026-11-28 at Chris's asking, "higher quality": glisten and wind. Each flake is shaded (brighter
+     toward the upper left, a soft rim), and two facets to a flake twinkle as small sharp glints (a bright core with a
+     short four-point star, in the `--snow-glint` token, the shader's second tint), each at its own hashed rate and
+     phase, so that a few percent of resting flakes glint at a moment, and a quarter of falling ones glint at all. A
+     wind field `windAt(x, y, t)` (src/effects/snow.ts, again in snow-step.wgsl): a slow breeze, a gust every 6 to 15 s
+     lasting 1.5 to 4 s (hashed from its index, none before 5 s) and a divergence-free swirl of three waves, so that
+     flakes eddy and gather. Falling flakes take it with a lag by size (the small ones blown more) and are drawn
+     stretched along their velocity when fast; in a gust over 95 CSS px a second a resting flake on an exposed edge, the
+     windward end first, may be lifted and blown off as a flurry, and lands again in calm; the pointer adds a wind
+     along its velocity that fades over 80 CSS px. The brush stays.*
   5. **Smoke and fire.** Flames lick up from the tops of the headings, and smoke rises from them, curling and
      thinning. The smoke is a small fluid on a grid a quarter the size of the view: moved along its velocity, lifted
      by heat, kept curling, and blocked by solid cells, so it rolls round the cards and under overhangs. The pointer
@@ -134,6 +144,11 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
    heading's letters, and criterion 5 still holds inside the card. A pointer sweep along the card's top edge leaves
    under 3 resting there. Scrolling by 200 px moves the resting flakes 200 px, within 1 px, and leaves falling ones.
    No resting flake overlaps a glyph or slab pixel of the plain page, and drawn flakes are round and soft-edged.
+   Wind and glint (added 2026-11-28 at Chris's asking): with a gust held by `site.wind(g)` the falling flakes' mean
+   horizontal velocity follows its sign, the small flakes more; a held strong gust lifts resting flakes off the first
+   card's top within 2 s, and calm lets them settle; over 3 s a resting flake is drawn brighter than `--snow` (a
+   glint) and never every flake at once. `windAt` is bounded, smooth, deterministic, has no gust before the first, and
+   its gusts keep to the stated ranges (`test/snow.test.ts`).
 9. **Water runs down the page.** After 10 stepped seconds the water read-back (`site.water()`) reports particles resting on the first
    card's top edge (within 4 CSS px above it) and particles in the gap beside it below that edge. None is ever
    inside a solid cell: a GPU count of particles in solid cells reads 0 at every stepped second for 20 s. The pool

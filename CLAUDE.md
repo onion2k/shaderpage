@@ -51,12 +51,12 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   lines, fire's fuel lines and the shader's rectangles, each list capped), `colour.ts` (reads a token's colour text),
   `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light: at the mouse, drifting with no pointer; the neon flicker), `webs.ts` (the
   cobwebs' tearing and regrowth), `sim.ts` (what the three simulations share: fixed steps from the clock, the page's move
-  in whole cells, a pointer path as points), `snow.ts` (the flakes a view holds and how they start, the fixed steps, the page's move in CSS pixels, the brush), `smoke.ts`, `water.ts` (each simulation's script side),
+  in whole cells, a pointer path as points), `snow.ts` (the flakes a view holds and how they start, the fixed steps, the page's move in CSS pixels, the brush, the pointer's velocity, and the wind: `windAt(x, y, t)`, `gustAt`, `gustLevel`, `breezeAt`, `pointerWind`), `smoke.ts`, `water.ts` (each simulation's script side),
   `sources.ts` (each effect's WGSL, joined behind the shared file). The shaders: `common.wgsl` (the shared struct, the
   mask, the hash, the cap helpers; joined in front of each), `ripples.wgsl`, `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
   `smoke.wgsl`, `water.wgsl`, `neon.wgsl`, `caustics.wgsl`, `rain.wgsl`, `halo.wgsl` (the distance field of the
   content mask, by jump flooding, made on each upload for an effect that brightens the ground), `solid.wgsl` (a
-  simulation's solid grid) `snow-flakes.wgsl` (snow's instanced flake quads into a coverage layer) and the compute files `snow-step.wgsl` (the flakes' rules), `smoke-step.wgsl`, `water-step.wgsl`. Comments stay in
+  simulation's solid grid) `snow-flakes.wgsl` (snow's instanced flake quads, shaded and stretched along their velocity, and their glints, into an RGBA layer: coverage, coverage times shade, glint) and the compute files `snow-step.wgsl` (the flakes' rules, with `wind_at` written again from `windAt`, held equal by `test/snow.test.ts`; `--snow-glint` is snow's `tint2`), `smoke-step.wgsl`, `water-step.wgsl`. Comments stay in
   the source; the build strips them (see Vite, below).
 - `src/canvas/`: `support.ts` (what the browser has), `sizing.ts` (grid size), `wrap.ts` (page into the drawable
   canvas and back, carrying scroll and focus; `html.in-canvas`, canvas `#fx`, scroll container `#fx-page`),
@@ -98,7 +98,7 @@ menu does (turning effects on if they are off) and resolves once it is the one d
 blocks as measured; `light(x, y)` holds the godray light at a point and every neon tube at its brightest (no argument
 lets go) and returns the tubes in view; `halo(points, which)` reads the distance field at points of the view;
 `gust(x, y)` holds a gust of smoke at a point and `pour(x, y)` holds the water's pour (no argument lets go);
-`snow(rects)`, `water(rects)` and `smoke(box)` read each simulation back from the GPU (every flake as x, y, radius, mode, and the resting and falling counts in each rectangle; pool, particles
+`wind(strength)` (holds a gust on the snow, CSS px a second, signed; no argument lets go), `snow(rects)`, `water(rects)` and `smoke(box)` read each simulation back from the GPU (every flake as x, y, radius, mode, timer, vx, vy, and the resting and falling counts in each rectangle; pool, particles
 in solid cells and in each rectangle; density over a box). With `?test&break=<id>` that effect's shader text is made
 invalid, so a failed build can be seen in the menu. `effects(on)` is the same
 `request(on)` the control's press calls (it does not count as the visitor's choice, so the system's setting still
@@ -155,7 +155,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   criteria 8 and 9 and the control. (`smoke/live.spec.ts`): the real-time loop. (`smoke/effects.spec.ts`): the effects
   plan's criteria 1 to 14: the menu and its keyboard, switching in place, ambient frames and none when off, every
   effect compiling, each new effect moving, content left alone, contrast as drawn over the whole view, godrays and neon
-  blocked, cobwebs tearing and returning, snow settling as flakes (on a card's edge and a heading's letters, never over a glyph or slab pixel, round and soft) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
+  blocked, cobwebs tearing and returning, snow settling as flakes, blown by a held gust, lifted off a card's edge by a strong one, and glinting (on a card's edge and a heading's letters, never over a glyph or slab pixel, round and soft) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
   running down the page and never inside a solid cell.
 - **Frames** (`smoke/frames.spec.ts`): each of the nine effects at 2560 by 1600, ratio 1, `?test=live`, 120 animation
   frames still and 120 scrolling at 17 px a frame: median gap at most 17.5 ms, 95th percentile at most 25 ms; and
@@ -242,6 +242,9 @@ says the figure before and after.
 - **Snow, water and smoke meet the letters of text on the ground, not its box** (Chris, 2026-11-28; `solid.wgsl`).
   Only cards, the hero button, a form's field and button, and section rules are slabs. Snow is soft particle flakes
   (Chris, 2026-11-28, in place of falling sand): they rest one by one on the letters and slabs, and nothing piles.
+  Wind and glints (Chris, 2026-11-28): the wind is on the snow's own clock from its start (none before 5 s), so the 30 s
+  tests and the 30 s look picture see the gusts that fall inside them (deterministic); the roundness test leaves out flakes
+  blown fast enough to be stretched. Cost of the glints: a second instanced draw of two facets a flake, off-view when unlit.
   Water pools on the full-width section rules, so in the first view it collects on the header's rule and little of it
   reaches the hero. Snow does the same: a full-width rule takes nearly every flake that reaches it, so the criterion 8
   tests scroll to 700 so that the first card is the first surface in the view. Both are what the rules do, not looked
