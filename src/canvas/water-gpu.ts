@@ -130,7 +130,7 @@ export const waterKit: SimKit = {
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
       });
       device.queue.writeBuffer(parts, 0, initialParticles(pool));
-      solid = createSolid(device, env.solid, 'water', CELL, width, height);
+      solid = createSolid(device, env.solid, CELL, width, height);
       acc = device.createBuffer({
         size: width * height * 3 * 4,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,

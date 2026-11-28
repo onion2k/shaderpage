@@ -8,8 +8,9 @@ import { poolFor } from '../src/effects/water';
 import { readFileSync } from 'node:fs';
 import { luminanceCap, parseHex } from '../test/contrast';
 import {
-  brightShare,
   capReport,
+  flakeOverlap,
+  flakeShape,
   slabEdgeReport,
   textOnGround,
   choose,
@@ -1040,70 +1041,112 @@ test.describe('criterion 11: cobwebs tear and come back', () => {
   });
 });
 
-// Part 6: Snow.
+// Part 6: Snow, as soft particle flakes (rebuilt on 2026-11-28 at Chris's asking: the falling-sand grid did not look like snow).
+
+const SNOW = parseHex(token('snow')) as unknown as [number, number, number];
+
+/** The snow read back from the GPU for these rectangles of the view (CSS pixels): the flakes and the counts in each. */
+const snowIn = (page: Page, rects: CssRect[]) => page.evaluate((r) => window.site?.snow(r), rects);
 
 test.describe('criterion 8: snow settles', () => {
-  /** The band 6 CSS px above the first card's top edge, across the card's width less its accent edge, and the card. */
-  async function band(page: Page) {
+  // The page is scrolled to 700 so that the first card is the first surface in the view: the section rule above it, at 500,
+  // is a full-width ledge that takes nearly every flake before it can reach the card.
+  /**
+   * The strip a resting flake's centre lies in on the first card's top edge: a flake of radius 2 to 4 rests with its centre
+   * that far above the edge, so the strip is 7 CSS px tall (a flake stands a quarter of a pixel or so off it).
+   */
+  async function edge(page: Page) {
     const cards = await rectsOf(page, '.card');
     const c = cards[0];
-    return { band: { x: c.x + 14, y: c.y - 6, width: c.width - 28, height: 5 }, cards, top: c.y };
+    return { cards, top: c.y, strip: { x: c.x, y: c.y - 7, width: c.width, height: 7 } };
   }
-  const LIT = 140;
 
-  test('after 30 s the band above the first card is at least 30% snow, and the cards are the plain page’s', async ({
+  test('after 30 s at least 20 flakes rest on the first card’s top edge, and the cards are the plain page’s', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await open(page);
-    const plain = await rest(page, 500);
-    const before = await band(page);
-    expect(await brightShare(page, plain, before.band, 2, LIT), 'the plain page has no snow there').toBeLessThan(0.02);
+    const plain = await rest(page, 700);
+    const { strip, cards } = await edge(page);
     await choose(page, 'snow');
-    await step(page, 30);
+    await step(page, 0.1);
+    expect((await snowIn(page, [strip]))?.rects[0].resting, 'flakes resting on the edge at the start').toBeLessThan(20);
+    await step(page, 29.9);
     const lit = await shot(page);
-    const share = await brightShare(page, lit, before.band, 2, LIT);
-    expect(share, 'share of the band that is snow').toBeGreaterThanOrEqual(0.3);
-    const r = await regionDiff(page, plain, lit, before.cards, 4, 2);
+    const c = await snowIn(page, [strip]);
+    expect(c?.total, 'flakes in the view').toBe(1500);
+    expect(c?.rects[0].resting, 'flakes resting on the first card’s top edge').toBeGreaterThanOrEqual(20);
+    const r = await regionDiff(page, plain, lit, cards, 4, 2);
     expect(r.pixels, 'pixels compared').toBeGreaterThan(100_000);
     expect(r.differing, `pixels inside the cards that differ (largest ${r.worst} levels)`).toBe(0);
     expect(errors).toEqual([]);
   });
 
-  test('a pointer sweep along the band clears it to under 5%', async ({ page }) => {
+  test('after 30 s some flakes rest on the hero heading’s letters', async ({ page }) => {
     await open(page);
-    await rest(page, 500);
-    const { band: b } = await band(page);
+    await step(page, 1);
+    const [h1] = await rectsOf(page, 'h1');
+    // From a little above the heading’s box, for the flakes that lie on the tops of its capitals, to its foot.
+    const letters: CssRect = { x: h1.x, y: h1.y - 6, width: h1.width, height: h1.height + 6 };
     await choose(page, 'snow');
     await step(page, 30);
-    expect(await brightShare(page, await shot(page), b, 2, LIT)).toBeGreaterThanOrEqual(0.3);
-    await page.mouse.move(b.x - 20, b.y + 2);
-    await page.mouse.move(b.x + b.width + 20, b.y + 2, { steps: 12 });
-    await step(page, 0.1);
-    const after = await brightShare(page, await shot(page), b, 2, LIT);
-    expect(after, 'share of the band that is snow after the sweep').toBeLessThan(0.05);
+    const c = await snowIn(page, [letters]);
+    expect(c?.rects[0].resting, 'flakes resting on the hero heading’s letters').toBeGreaterThanOrEqual(3);
   });
 
-  test('scrolling 200 px moves the settled snow 200 px, within one cell', async ({ page }) => {
+  test('a pointer sweep along the card’s top edge leaves under 3 flakes resting there', async ({ page }) => {
     await open(page);
-    await rest(page, 500);
-    const first = await band(page);
+    await rest(page, 700);
+    const { strip, top } = await edge(page);
     await choose(page, 'snow');
     await step(page, 30);
-    expect(await brightShare(page, await shot(page), first.band, 2, LIT)).toBeGreaterThanOrEqual(0.3);
-    await scrollTo(page, 700);
-    // Not long enough for any new snow to settle: what is on the card’s top came with the page.
+    expect((await snowIn(page, [strip]))?.rects[0].resting).toBeGreaterThanOrEqual(20);
+    await page.mouse.move(strip.x - 20, top - 3);
+    await page.mouse.move(strip.x + strip.width + 20, top - 3, { steps: 12 });
+    await step(page, 0.1);
+    const c = await snowIn(page, [strip]);
+    expect(c?.rects[0].resting, 'flakes resting on the edge after the sweep').toBeLessThan(3);
+  });
+
+  test('scrolling 200 px moves the resting flakes 200 px, within 1 px, and falling ones are left where they are', async ({
+    page,
+  }) => {
+    await open(page);
+    await rest(page, 700);
+    const first = await edge(page);
+    await choose(page, 'snow');
+    await step(page, 30);
+    const before = (await snowIn(page, []))?.flakes ?? [];
+    expect(before.filter((f) => f.mode > 0).length, 'flakes resting before').toBeGreaterThan(100);
+    await scrollTo(page, 500);
+    // Not long enough for flakes to land on anything new: a flake that rests now rested before, and has come with the page.
     await step(page, 0.05);
-    const moved = await band(page);
-    expect(Math.abs(first.top - moved.top - 200)).toBeLessThanOrEqual(1);
-    const lit = await shot(page);
-    expect(
-      await brightShare(page, lit, moved.band, 2, LIT),
-      'snow on the card at its new place',
-    ).toBeGreaterThanOrEqual(0.3);
-    // Within a cell: a band 4 CSS px higher is not all snow, and the one 2 px lower is the card.
-    const high = { ...moved.band, y: moved.band.y - 14 };
-    expect(await brightShare(page, lit, high, 2, LIT), 'the air above the snow is clear').toBeLessThan(0.3);
+    const moved = await edge(page);
+    expect(Math.abs(moved.top - first.top - 200)).toBeLessThanOrEqual(1);
+    const after = (await snowIn(page, []))?.flakes ?? [];
+    let kept = 0;
+    let worst = 0;
+    let still = 0;
+    let stillWorst = 0;
+    for (let i = 0; i < before.length; i++) {
+      // A flake that the scroll takes out of the view at the bottom starts again at the top: it is not one of these.
+      if (before[i].mode > 0 && before[i].y + 200 > 780) continue;
+      if (before[i].mode > 0 && after[i].mode > 0) {
+        kept++;
+        worst = Math.max(worst, Math.abs(after[i].y - before[i].y - 200), Math.abs(before[i].x - after[i].x));
+      } else if (before[i].mode === 0 && after[i].mode === 0 && before[i].y > 0 && before[i].y < 700) {
+        still++;
+        // Three steps of a fall of at most 100 px a second, a sway and a wander: a few pixels, and nothing like 200.
+        stillWorst = Math.max(stillWorst, Math.abs(before[i].y - after[i].y));
+      }
+    }
+    expect(kept, 'flakes resting before and after').toBeGreaterThan(50);
+    expect(worst, 'the most a resting flake is off from moving with the page, CSS px').toBeLessThanOrEqual(1);
+    expect(still, 'flakes falling before and after').toBeGreaterThan(50);
+    expect(stillWorst, 'the most a falling flake moved in y, CSS px').toBeLessThan(5);
+    // And those of the first card’s edge are on the card where it now is.
+    const now = (await snowIn(page, [moved.strip]))?.rects[0].resting ?? 0;
+    expect(now, 'flakes on the card’s top edge at its new place').toBeGreaterThanOrEqual(10);
   });
 });
 
@@ -1206,44 +1249,86 @@ test.describe('criterion 9: water runs down the page', () => {
   });
 });
 
-test.describe('criterion 8: snow meets the letters of text on the ground', () => {
-  const boxesOf = (page: Page, selector: string) => rectsOf(page, selector);
-  test('after 30 s no settled column in a body-text box is deeper than one cell, snow lies on its letters, and heading letters hold snow inside the heading’s box', async ({
-    page,
-  }) => {
-    await open(page);
-    await scrollTo(page, 900);
-    await step(page, 1);
-    const text = await boxesOf(page, 'p, li:not(.card), summary, label, nav a, footer a, .top button');
-    expect(text.length, 'body-text boxes in the view').toBeGreaterThanOrEqual(4);
-    const headings = await boxesOf(page, 'h1, h2, h3');
-    expect(headings.length, 'headings in the view').toBeGreaterThanOrEqual(1);
-    await choose(page, 'snow');
-    await step(page, 30);
-    const c = await page.evaluate((r) => window.site?.snow(r), [...text, ...headings]);
-    expect(c?.total, 'flakes in the view').toBeGreaterThan(1000);
-    const deep = c?.deepest.slice(0, text.length) ?? [];
-    expect(Math.max(...deep), 'the deepest settled column in any body-text box, in cells').toBeLessThanOrEqual(1);
-    // It is not that no snow settles in running text: on the glyph tops it does.
-    const inText = (c?.settled.slice(0, text.length) ?? []).reduce((n, v) => n + v, 0);
-    expect(inText, 'settled flakes on the letters of body text').toBeGreaterThan(20);
-    // Heading letters are met whole: the snow rests on the letters inside the heading's box, not only on its top.
-    const inHeadings = (c?.settled.slice(text.length) ?? []).reduce((n, v) => n + v, 0);
-    expect(inHeadings, 'settled flakes inside the headings’ boxes').toBeGreaterThan(30);
-    const whole = await page.evaluate(() => window.site?.snow([{ x: 0, y: 0, width: 1280, height: 800 }]));
-    expect(whole?.settled[0], 'settled flakes in the whole view').toBeGreaterThan(300);
-  });
+test.describe('criterion 8: flakes are round, soft and never on content', () => {
+  for (const at of [0, 900]) {
+    test(`page at ${at}: after 30 s no resting flake overlaps a glyph or a slab pixel of the plain page`, async ({
+      page,
+    }) => {
+      await open(page);
+      await scrollTo(page, at);
+      await step(page, 1);
+      await choose(page, 'snow');
+      await step(page, 30);
+      // The two header controls say something else once effects are off ("Effect: Snow", "Effects: off"), so what is
+      // under them in the plain picture is not what was there: flakes over them are left out.
+      const controls = await rectsOf(page, '#effects, #menu-button');
+      const over = (f: { x: number; y: number }) =>
+        controls.some((c) => f.x > c.x - 8 && f.x < c.x + c.width + 8 && f.y > c.y - 8 && f.y < c.y + c.height + 8);
+      const flakes = ((await snowIn(page, []))?.flakes ?? []).filter((f) => f.mode > 0 && !over(f));
+      expect(flakes.length, 'resting flakes').toBeGreaterThan(150);
+      await effects(page, false);
+      await page.waitForFunction(() => window.site?.state().wrapped === false);
+      await settle(page);
+      // The picture whole, with nothing masked: the controls in the header are content too.
+      const plain = await page.screenshot();
+      // A flake may touch what it rests on and no more: content pixels inside the flake's radius less one CSS pixel count
+      // (the page is drawn into the canvas by another path than the plain picture, so a glyph's edge differs by a device pixel).
+      const r = await flakeOverlap(page, plain, flakes, GROUND, 2, 1);
+      expect(r.flakes).toBe(flakes.length);
+      expect(
+        r.overlapping,
+        `resting flakes over content pixels (deepest ${r.worst.toFixed(2)} px), first at ${JSON.stringify(r.where)}`,
+      ).toBe(0);
+    });
+  }
 
-  test('a heading’s letters hold full drifts: a heading’s box holds settled snow more than one cell deep', async ({
+  test('a drawn flake is round, as wide as its diameter, soft-edged and a little short of solid at its middle', async ({
     page,
   }) => {
     await open(page);
+    await scrollTo(page, 0);
     await step(page, 1);
-    const [h1] = await boxesOf(page, 'h1');
     await choose(page, 'snow');
-    await step(page, 30);
-    const c = await page.evaluate((r) => window.site?.snow(r), [h1]);
-    expect(c?.deepest[0], 'the deepest settled column inside the hero heading, in cells').toBeGreaterThan(1);
+    await step(page, 12.5);
+    const lit = await shot(page);
+    const all = (await snowIn(page, []))?.flakes ?? [];
+    await effects(page, false);
+    await page.waitForFunction(() => window.site?.state().wrapped === false);
+    await settle(page);
+    const plain = await shot(page);
+    // Flakes in the open: falling, well inside the view, and no other flake within a flake and a half of its radius.
+    const alone = all.filter(
+      (f, i) =>
+        f.mode === 0 &&
+        f.x > 40 &&
+        f.x < 1240 &&
+        f.y > 40 &&
+        f.y < 760 &&
+        all.every((g, j) => j === i || Math.hypot(f.x - g.x, f.y - g.y) > f.r + g.r + 14),
+    );
+    expect(alone.length, 'isolated falling flakes in the view').toBeGreaterThan(20);
+    // The smallest, a middle one and the largest of those, each looked at over bare ground.
+    const bySize = [...alone].sort((a, b) => a.r - b.r);
+    const picked = [bySize[0], bySize[Math.floor(bySize.length / 2)], bySize[bySize.length - 1]];
+    const shapes = [];
+    for (const f of picked) shapes.push({ f, s: await flakeShape(page, plain, lit, f, GROUND, SNOW, 2) });
+    const clean = shapes.filter((x) => x.s.clean);
+    expect(clean.length, 'flakes over bare ground, of the three picked').toBeGreaterThanOrEqual(2);
+    for (const { f, s } of clean) {
+      const label = `flake r=${f.r.toFixed(2)} at ${f.x.toFixed(1)},${f.y.toFixed(1)}`;
+      // Round: its width and height are each its diameter, within a pixel, and are one another's within 12%.
+      expect(Math.abs(s.width - 2 * f.r), `${label}: width ${s.width}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(s.height - 2 * f.r), `${label}: height ${s.height}`).toBeLessThanOrEqual(1);
+      expect(s.width / s.height, `${label}: width to height`).toBeGreaterThan(0.88);
+      expect(s.width / s.height, `${label}: width to height`).toBeLessThan(1.12);
+      // Soft: several pixels across each edge, in the middle row and in the middle column, are part way. (A hard,
+      // anti-aliased disc has one at each side.)
+      expect(s.rowPart, `${label}: part-way pixels along its middle row`).toBeGreaterThanOrEqual(4);
+      expect(s.columnPart, `${label}: part-way pixels along its middle column`).toBeGreaterThanOrEqual(4);
+      // A little translucent: nearly the snow's colour at the middle, and not quite it.
+      expect(s.centre, `${label}: brightness at its middle`).toBeGreaterThan(0.85);
+      expect(s.centre, `${label}: brightness at its middle`).toBeLessThan(0.99);
+    }
   });
 });
 

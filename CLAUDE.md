@@ -51,12 +51,12 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   lines, fire's fuel lines and the shader's rectangles, each list capped), `colour.ts` (reads a token's colour text),
   `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light's drift, the neon flicker), `webs.ts` (the
   cobwebs' tearing and regrowth), `sim.ts` (what the three simulations share: fixed steps from the clock, the page's move
-  in whole cells, a pointer path as points), `snow.ts`, `smoke.ts`, `water.ts` (each simulation's script side),
+  in whole cells, a pointer path as points), `snow.ts` (the flakes a view holds and how they start, the fixed steps, the page's move in CSS pixels, the brush), `smoke.ts`, `water.ts` (each simulation's script side),
   `sources.ts` (each effect's WGSL, joined behind the shared file). The shaders: `common.wgsl` (the shared struct, the
   mask, the hash, the cap helpers; joined in front of each), `ripples.wgsl`, `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
   `smoke.wgsl`, `water.wgsl`, `neon.wgsl`, `caustics.wgsl`, `rain.wgsl`, `halo.wgsl` (the distance field of the
   content mask, by jump flooding, made on each upload for an effect that brightens the ground), `solid.wgsl` (a
-  simulation's solid grid) and the compute files `snow-step.wgsl`, `smoke-step.wgsl`, `water-step.wgsl`. Comments stay in
+  simulation's solid grid) `snow-flakes.wgsl` (snow's instanced flake quads into a coverage layer) and the compute files `snow-step.wgsl` (the flakes' rules), `smoke-step.wgsl`, `water-step.wgsl`. Comments stay in
   the source; the build strips them (see Vite, below).
 - `src/canvas/`: `support.ts` (what the browser has), `sizing.ts` (grid size), `wrap.ts` (page into the drawable
   canvas and back, carrying scroll and focus; `html.in-canvas`, canvas `#fx`, scroll container `#fx-page`),
@@ -98,7 +98,7 @@ menu does (turning effects on if they are off) and resolves once it is the one d
 blocks as measured; `light(x, y)` holds the godray light at a point and every neon tube at its brightest (no argument
 lets go) and returns the tubes in view; `halo(points, which)` reads the distance field at points of the view;
 `gust(x, y)` holds a gust of smoke at a point and `pour(x, y)` holds the water's pour (no argument lets go);
-`snow(rects)`, `water(rects)` and `smoke(box)` read each simulation back from the GPU (settled flakes; pool, particles
+`snow(rects)`, `water(rects)` and `smoke(box)` read each simulation back from the GPU (every flake as x, y, radius, mode, and the resting and falling counts in each rectangle; pool, particles
 in solid cells and in each rectangle; density over a box). With `?test&break=<id>` that effect's shader text is made
 invalid, so a failed build can be seen in the menu. `effects(on)` is the same
 `request(on)` the control's press calls (it does not count as the visitor's choice, so the system's setting still
@@ -155,7 +155,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   criteria 8 and 9 and the control. (`smoke/live.spec.ts`): the real-time loop. (`smoke/effects.spec.ts`): the effects
   plan's criteria 1 to 14: the menu and its keyboard, switching in place, ambient frames and none when off, every
   effect compiling, each new effect moving, content left alone, contrast as drawn over the whole view, godrays and neon
-  blocked, cobwebs tearing and returning, snow settling (one cell deep on body-text letters, full on headings) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
+  blocked, cobwebs tearing and returning, snow settling as flakes (on a card's edge and a heading's letters, never over a glyph or slab pixel, round and soft) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
   running down the page and never inside a solid cell.
 - **Frames** (`smoke/frames.spec.ts`): each of the nine effects at 2560 by 1600, ratio 1, `?test=live`, 120 animation
   frames still and 120 scrolling at 17 px a frame: median gap at most 17.5 ms, 95th percentile at most 25 ms; and
@@ -227,7 +227,7 @@ says the figure before and after.
 - **Rain moves pixels.** It bends the page beneath its drops by up to 6 CSS px, so text under a drop is displaced, and it
   is the one effect that criterion 5 (content left alone) does not hold.
 - **Simulation state is lost on resize.** Snow, smoke and water are made again at the new grid size (and when their
-  effect is chosen again): settled snow, the smoke and the pool start over. Zoom and a pixel-ratio change do the same.
+  effect is chosen again): the flakes, the smoke and the pool start over. Zoom and a pixel-ratio change do the same.
   Not tested.
 - **The frame gate is gap-locked at 60 Hz, so it shows no headroom.** Chrome ties animation frames to the screen, so
   every effect that fits in a frame reads 16.6 to 16.7 ms; the gate catches an effect that stops fitting, and cannot say
@@ -236,11 +236,13 @@ says the figure before and after.
   flooding for an effect that brightens the ground, and while scrolling every frame uploads; its cost is only inside
   the frame gate's figures, not apart from them.
 - **Snow, water and smoke meet the letters of text on the ground, not its box** (Chris, 2026-11-28; `solid.wgsl`).
-  Only cards, the hero button, a form's field and button, and section rules are slabs. Headings take full drifts; body
-  text (paragraphs, list items, summaries, labels, nav links, the site name, the header's two buttons) holds snow one
-  cell deep at most (`snow-step.wgsl`'s `shallow`: a flake that would lie on one that has lain still 3 steps is dropped).
+  Only cards, the hero button, a form's field and button, and section rules are slabs. Snow is soft particle flakes
+  (Chris, 2026-11-28, in place of falling sand): they rest one by one on the letters and slabs, and nothing piles.
   Water pools on the full-width section rules, so in the first view it collects on the header's rule and little of it
-  reaches the hero; snow banks up to about 25 cells on the hero's rule. Both are what the rules do, not looked at as a fault.
+  reaches the hero. Snow does the same: a full-width rule takes nearly every flake that reaches it, so the criterion 8
+  tests scroll to 700 so that the first card is the first surface in the view. Both are what the rules do, not looked
+  at as a fault. The `text` block kind (measured in `measure.ts`) is no longer read by any shader; left in place so as
+  not to move the other effects' uniforms.
 - **The look pictures of the effects answer for fixed times only** (3 s, 4 s, 10 s, 30 s) and for the scroll place at the
   top; what an effect looks like later or lower down is not a picture. Rain, Cobwebs and the lights are hashed from
   time and place, so they are the same every run; the pointer is not moved in any of them.

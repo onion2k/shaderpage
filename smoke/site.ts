@@ -29,6 +29,15 @@ export interface SiteState {
   }[];
 }
 
+/** A snow flake as read back: its centre and radius (CSS pixels), and 0 falling, 1 resting, 2 fading (resting and going). */
+export interface Flake {
+  x: number;
+  y: number;
+  r: number;
+  mode: number;
+  timer: number;
+}
+
 /** What the page's `window.site` offers, as the specs call it. */
 interface SiteApi {
   state(): SiteState;
@@ -43,9 +52,9 @@ interface SiteApi {
   halo(points: [number, number][], which?: 'all' | 'text'): Promise<number[] | null>;
   gust(x?: number, y?: number): void;
   snow(rects: { x: number; y: number; width: number; height: number }[]): Promise<{
-    settled: number[];
-    deepest: number[];
     total: number;
+    rects: { resting: number; falling: number }[];
+    flakes: Flake[];
   } | null>;
   pour(x?: number, y?: number): void;
   water(rects: { x: number; y: number; width: number; height: number }[]): Promise<{
@@ -569,4 +578,122 @@ export function textOnGround(
       return { text, differing, where };
     },
   );
+}
+
+/**
+ * Whether a resting flake lies on content, read from the plain picture: for each flake, the page's content pixels (colour
+ * as far from the ground's as the shader's mask counts it, 0.3 in unit RGB) within `r - inset` CSS px of its centre. Says
+ * how many flakes there were, how many had any such pixel, and how deep (CSS px, into the flake's radius) the worst went.
+ */
+export function flakeOverlap(
+  page: Page,
+  plain: Buffer,
+  flakes: { x: number; y: number; r: number }[],
+  ground: [number, number, number],
+  scale: number,
+  inset: number,
+) {
+  return overPixels(page, [plain], { flakes, ground, scale, inset }, ([p], { flakes, ground, scale, inset }) => {
+    let overlapping = 0;
+    let worst = 0;
+    const where: { x: number; y: number; depth: number }[] = [];
+    for (const f of flakes) {
+      const reach = f.r - inset;
+      const x0 = Math.max(0, Math.floor((f.x - f.r) * scale));
+      const x1 = Math.min(p.width - 1, Math.ceil((f.x + f.r) * scale));
+      const y0 = Math.max(0, Math.floor((f.y - f.r) * scale));
+      const y1 = Math.min(p.height - 1, Math.ceil((f.y + f.r) * scale));
+      let deepest = 0;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const d = Math.hypot((x + 0.5) / scale - f.x, (y + 0.5) / scale - f.y);
+          if (d >= reach) continue;
+          const i = (y * p.width + x) * 4;
+          const far = Math.hypot(p.data[i] - ground[0], p.data[i + 1] - ground[1], p.data[i + 2] - ground[2]) / 255;
+          if (far >= 0.3) deepest = Math.max(deepest, f.r - d);
+        }
+      }
+      if (deepest > 0) {
+        overlapping++;
+        worst = Math.max(worst, deepest);
+        if (where.length < 5) where.push({ x: f.x, y: f.y, depth: deepest });
+      }
+    }
+    return { flakes: flakes.length, overlapping, worst, where };
+  });
+}
+
+/**
+ * The shape of one flake as drawn, read from the lit picture round its centre: where it is bright (past half way from the
+ * ground's mean to the snow's), its width and height in CSS px, how many pixels along its middle row and column are part
+ * way (between a tenth and nine tenths of the way) on each side, and how bright its middle is as a share of the way. The
+ * plain picture says whether the crop holds no content at all: `clean` is false if any pixel within `r + 6` of the centre
+ * is not the ground's.
+ */
+export function flakeShape(
+  page: Page,
+  plain: Buffer,
+  lit: Buffer,
+  flake: { x: number; y: number; r: number },
+  ground: [number, number, number],
+  snow: [number, number, number],
+  scale: number,
+) {
+  return overPixels(page, [plain, lit], { flake, ground, snow, scale }, ([p, q], { flake, ground, snow, scale }) => {
+    const mean = (d: Uint8ClampedArray, i: number) => (d[i] + d[i + 1] + d[i + 2]) / 3;
+    const g = (ground[0] + ground[1] + ground[2]) / 3;
+    const s = (snow[0] + snow[1] + snow[2]) / 3;
+    const share = (x: number, y: number) => (mean(q.data, (y * q.width + x) * 4) - g) / (s - g);
+    const reach = Math.ceil((flake.r + 6) * scale);
+    const cx = Math.round(flake.x * scale);
+    const cy = Math.round(flake.y * scale);
+    let clean = true;
+    for (let y = cy - reach; y <= cy + reach; y++) {
+      for (let x = cx - reach; x <= cx + reach; x++) {
+        if (x < 0 || y < 0 || x >= p.width || y >= p.height) {
+          clean = false;
+          continue;
+        }
+        const i = (y * p.width + x) * 4;
+        if (Math.hypot(x + 0.5 - flake.x * scale, y + 0.5 - flake.y * scale) > reach) continue;
+        const off = Math.max(
+          Math.abs(p.data[i] - ground[0]),
+          Math.abs(p.data[i + 1] - ground[1]),
+          Math.abs(p.data[i + 2] - ground[2]),
+        );
+        if (off > 3) clean = false;
+      }
+    }
+    // The bright pixels, and the box round them.
+    let x0 = 1e9;
+    let x1 = -1e9;
+    let y0 = 1e9;
+    let y1 = -1e9;
+    let bright = 0;
+    for (let y = cy - reach; y <= cy + reach; y++) {
+      for (let x = cx - reach; x <= cx + reach; x++) {
+        if (x < 0 || y < 0 || x >= q.width || y >= q.height) continue;
+        if (share(x, y) >= 0.5) {
+          bright++;
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          y1 = Math.max(y1, y);
+        }
+      }
+    }
+    const width = (x1 - x0 + 1) / scale;
+    const height = (y1 - y0 + 1) / scale;
+    // Pixels along the middle row and column that are part way: the soft edge.
+    const part = (v: number) => v > 0.1 && v < 0.9;
+    let rowPart = 0;
+    let columnPart = 0;
+    for (let x = cx - reach; x <= cx + reach; x++) if (part(share(x, cy))) rowPart++;
+    for (let y = cy - reach; y <= cy + reach; y++) if (part(share(cx, y))) columnPart++;
+    // The brightest the flake is in its middle three by three.
+    let centre = 0;
+    for (let y = cy - 1; y <= cy + 1; y++)
+      for (let x = cx - 1; x <= cx + 1; x++) centre = Math.max(centre, share(x, y));
+    return { clean, bright, width, height, rowPart, columnPart, centre, scale };
+  });
 }

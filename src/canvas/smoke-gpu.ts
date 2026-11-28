@@ -112,7 +112,7 @@ export const smokeKit: SimKit = {
     function build(width: number, height: number): void {
       release();
       grid = { width, height };
-      solid = createSolid(device, env.solid, 'smoke', SMOKE_CELL, width, height);
+      solid = createSolid(device, env.solid, SMOKE_CELL, width, height);
       textures = Array.from({ length: 6 }, () =>
         device.createTexture({
           size: { width, height },

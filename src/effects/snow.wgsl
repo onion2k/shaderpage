@@ -1,34 +1,14 @@
-// Snow: flakes fall onto the page, lie on its content (solid cells, from solid.wgsl), heap up, slide off slopes and melt
-// (snow-step.wgsl does that, in cells of CELL CSS pixels, and src/canvas/snow-gpu.ts runs it). Here the grid is drawn: each
-// cell's flake spreads to its neighbours a little, so a heap is a soft surface and not a block of squares, and a few
-// larger, softer flakes far behind drift down and never land. Only the ground is drawn on, in the --snow token;
-// content is drawn as the page draws it.
+// Snow: soft particle flakes fall onto the page, rest on its content (the solid grid, solid.wgsl), fade and start again, and
+// the pointer knocks resting ones loose (snow-step.wgsl does that, src/canvas/snow-gpu.ts runs it). The flakes are drawn
+// as instanced quads into a layer of coverage (snow-flakes.wgsl), and here that layer is laid over the ground, in the
+// --snow token. A few larger, softer flakes far behind drift down and never land. Only the ground is drawn on: the page's
+// own content is drawn over the snow, so no flake is ever over a content pixel.
 
-// A cell's side, CSS pixels. The same number as SNOW_CELL in src/effects/snow.ts, which a test holds.
-const CELL = 2.0;
-// The most the snow covers the ground it lies on.
-const OPACITY = 0.94;
 // How much of the far flakes' snow shows.
-const FAR_OPACITY = 0.34;
+const FAR_OPACITY: f32 = 0.34;
 
-@group(2) @binding(0) var snow: texture_2d<u32>;
-
-fn occupied(c: vec2i) -> f32 {
-  let d = vec2i(textureDimensions(snow));
-  if (c.x < 0 || c.y < 0 || c.x >= d.x || c.y >= d.y) { return 0.0; }
-  return select(0.0, 1.0, textureLoad(snow, c, 0).r != 0u);
-}
-
-// How much of the cell-space point is flake: the four cells about it, blended.
-fn cover(p: vec2f) -> f32 {
-  let g = p - vec2f(0.5);
-  let b = vec2i(floor(g));
-  let f = fract(g);
-  return mix(
-    mix(occupied(b), occupied(b + vec2i(1, 0)), f.x),
-    mix(occupied(b + vec2i(0, 1)), occupied(b + vec2i(1, 1)), f.x),
-    f.y);
-}
+// The layer of the nearer flakes: one channel, coverage, at the canvas's size.
+@group(2) @binding(0) var flake_layer: texture_2d<f32>;
 
 // Three layers of large, soft flakes far behind: each is a cell of the layer's size holding one flake, the layer drifting
 // down and to the side, the flake a soft dot. Returns how much snow shows at a CSS-pixel point.
@@ -63,13 +43,8 @@ fn far_flakes(p: vec2f, time: f32) -> f32 {
   var lit = u.ground.rgb;
   lit = mix(lit, u.tint.rgb, FAR_OPACITY * far_flakes(css, u.time));
 
-  // The settled and falling flakes: a soft surface where the blended cover passes a threshold.
-  let p = css / CELL;
-  let m = cover(p);
-  let body = smoothstep(0.32, 0.62, m);
-  // The top of a heap is brighter than its body: the cover a little above is lower there.
-  let above = cover(p - vec2f(0.0, 1.6));
-  let shade = mix(0.82, 1.0, smoothstep(0.0, 0.5, m - above + 0.25));
-  lit = mix(lit, u.tint.rgb * shade, OPACITY * body);
+  // The flakes: the layer is the canvas's own size, so the pixel being drawn is the pixel to read.
+  let coverage = textureLoad(flake_layer, vec2i(v.pos.xy), 0).r;
+  lit = mix(lit, u.tint.rgb, coverage);
   return over(c, lit);
 }

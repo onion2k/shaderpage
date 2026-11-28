@@ -11,6 +11,7 @@ import ripples from './ripples.wgsl?raw';
 import smoke from './smoke.wgsl?raw';
 import snow from './snow.wgsl?raw';
 import smokeStep from './smoke-step.wgsl?raw';
+import snowFlakes from './snow-flakes.wgsl?raw';
 import snowStep from './snow-step.wgsl?raw';
 import waterStep from './water-step.wgsl?raw';
 import solid from './solid.wgsl?raw';
@@ -32,6 +33,9 @@ export const solidSource = `${common}\n${solid}`;
 
 /** The snow's stepping rules: a module of its own, which shares nothing with the draw. */
 export const snowStepSource = snowStep;
+
+/** The snow's flakes drawn into their layer: a module of its own too. */
+export const snowFlakesSource = snowFlakes;
 
 /** The smoke's fluid passes: a module of its own. */
 export const smokeStepSource = smokeStep;

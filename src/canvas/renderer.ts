@@ -408,6 +408,7 @@ export async function createRenderer(options: RendererOptions = {}): Promise<Ren
         if (!context || !pageGroup || !haloGroup || !pipeline) return false;
         write(uniforms);
         const encoder = device.createCommandEncoder();
+        gpu?.paint?.(encoder);
         const pass = encoder.beginRenderPass({
           colorAttachments: [
             {

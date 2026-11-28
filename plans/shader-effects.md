@@ -64,11 +64,20 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
   3. **Cobwebs.** Webs sit in the corners between neighbouring boxes and where boxes meet the edges of sections,
      each with radial threads and a spiral, drawn behind the content and anchored to the page. Moving the pointer
      quickly through a web tears it: it sags and fades over 0.6 s. It grows back 20 s later.
-  4. **Snow.** Flakes fall in a grid of cells 2 CSS px across, as falling sand does (a Margolus step in a compute
-     pass, on two state textures used in turn). They land on solid pixels and on each other, and slide off slopes.
-     A settled flake melts after 25 s, so drifts stay a few cells deep. The pointer brushes away snow within 24 CSS
-     px of it. Scrolling moves the settled snow with the page. A few larger, softer flakes far behind add depth and
+  4. **Snow.** Soft particle flakes, about 1,500 at 1280 by 800 (in proportion to the view's area, as water's pool is),
+     each a soft-edged disc of its own radius, 2 to 4 CSS px, in the `--snow` token, falling at 40 to 100 CSS px a
+     second with a gentle sway and a small hashed wander. They are drawn as instanced quads into a layer that the
+     fragment shader lays over the ground, behind the content, so no flake is ever drawn over a content pixel. A flake
+     whose bottom edge has a solid pixel (the letters of text on the ground, cards, the hero button, a form's field
+     and button, rules) within 3 px under it has an even chance each step of landing there. It rests 6 to 12 s, fades
+     over 1 s and starts again at the top at a random x; one whose surface goes (scrolled away or changed) falls
+     again. Nothing piles. Scrolling moves resting flakes with the page, falling ones are left. The pointer knocks
+     resting flakes within 24 CSS px loose and they fall again. A few larger, softer flakes far behind add depth and
      never land.
+     *Changed 2026-11-28: Chris asked for this in place of the falling-sand grid (cells of 2 CSS px, a Margolus step
+     on two state textures, heaps that slid off slopes and melted after 25 s), because the pixel snow did not look
+     like snow. He pointed to his earlier site, https://snowfall.ooer.com/, as the look. The grid, the one-cell-deep
+     rule for body text and the melt are gone.*
   5. **Smoke and fire.** Flames lick up from the tops of the headings, and smoke rises from them, curling and
      thinning. The smoke is a small fluid on a grid a quarter the size of the view: moved along its velocity, lifted
      by heat, kept curling, and blocked by solid cells, so it rolls round the cards and under overhangs. The pointer
@@ -116,9 +125,11 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
 7. **Godrays are blocked.** With the light held at a set point, a sample on the ground behind a card, seen from the
    light, is darker by at least 20 levels than a sample the same distance from the light with nothing in between.
    Neon gets the same test against a tube.
-8. **Snow settles.** After 30 stepped seconds the band 6 CSS px above the first card's top edge holds snow (at least
-   30% of its pixels bright), and criterion 5 still holds inside the card. A pointer sweep along the band clears it
-   to under 5%. Scrolling by 200 px moves the settled snow 200 px, within one cell.
+8. **Snow settles.** After 30 stepped seconds at least 20 flakes rest on the first card's top edge (read back with
+   `site.snow()`, the page scrolled so that the card is the first surface in the view), some rest on the hero
+   heading's letters, and criterion 5 still holds inside the card. A pointer sweep along the card's top edge leaves
+   under 3 resting there. Scrolling by 200 px moves the resting flakes 200 px, within 1 px, and leaves falling ones.
+   No resting flake overlaps a glyph or slab pixel of the plain page, and drawn flakes are round and soft-edged.
 9. **Water runs down the page.** After 10 stepped seconds the water read-back (`site.water()`) reports particles resting on the first
    card's top edge (within 4 CSS px above it) and particles in the gap beside it below that edge. None is ever
    inside a solid cell: a GPU count of particles in solid cells reads 0 at every stepped second for 20 s. The pool
@@ -172,7 +183,7 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
 4. **Ambient effects draw every frame.** This makes four sentences on the page untrue for them. I will draft new
    words for you to edit: the lede ("…the page ripples"), card 3 ("bends them along rings"), the FAQ items "Does
    the effect move what I can click?" and "Is the page redrawn all the time?", and a line on the menu.
-5. **Tuning numbers** (godray strength, web regrow 20 s, snow melt 25 s, brush 24 px, rain 6 px, water's pool
+5. **Tuning numbers** (godray strength, web regrow 20 s, snow rest 6 to 12 s, brush 24 px, rain 6 px, water's pool
    16,000, how hard fire burns) are first settings. Each effect is shown to you in your Chrome before its pictures
    are written, as parts 1 and 2 of the brochure plan were.
 6. **New colours as tokens**: `--light`, `--snow`, `--web`, `--flame`, `--smoke`, `--water`, `--neon-warm`,
@@ -189,7 +200,7 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
   a game frame. The risk is the clear of the counting grid each step.
 - **Smoke**: an advection and pressure step (about 20 iterations) on a 640 by 400 grid. The rung down is fewer
   iterations, or an eighth-size grid.
-- **Snow**: a compute step on a 640 by 400 grid, a few times a frame. Small.
+- **Snow**: a compute step over about 1,500 flakes and one instanced draw of them, a few times a frame, and the solid grid at 1 CSS px a cell, made again each upload. Small; measured by the frame gate.
 - **Halo**: one blur of the mask per upload. Scrolling uploads every frame, so this joins the 2.5 ms upload. To be
   measured.
 - **Measured** in `smoke/live.spec.ts` with real time: the frame gap over 120 frames, each effect at 2560 by 1600,
@@ -204,7 +215,7 @@ model rule the spec is written here, on Opus in plan mode, and the build is done
 - **Unit (Vitest, Node):** `catalog.ts` (ids, labels, which effects are ambient and masked, every `.wgsl` uses the
   shared struct); `boxes.ts` (blocks to corners, gaps, tube lines and fuel lines, the caps); `webs.ts` (a sweep tears
   only the webs it crosses, regrowth on the clock); `snow.ts`, `water.ts`, `smoke.ts` (the CPU side of each: step
-  counts from the clock, the scroll moved as whole cells with the remainder carried, the brush, the pour and the
+  counts from the clock, the scroll moved in CSS pixels with the remainder carried, the brush, the pour and the
   gust in cells); `light.ts` (the godray light's drift, the neon flicker's timeline); `frame.ts` (an ambient effect
   keeps `more` true, off keeps it false); `uniforms.ts` against the shared struct; `tokens.test.ts` extended for
   criterion 6; `motion.test.ts` covers the menu's CSS.

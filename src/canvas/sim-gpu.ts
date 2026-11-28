@@ -33,6 +33,8 @@ export interface SimGpu {
   fit(view: ViewSize): void;
   /** The page was uploaded: makes what is read from it, the solid grid, again. */
   derive(encoder: GPUCommandEncoder, pageGroup: GPUBindGroup): void;
+  /** Before each draw: renders whatever the effect's own draw reads that is not state (snow's layer of flakes). */
+  paint?(encoder: GPUCommandEncoder): void;
   /** Runs a frame's plan: the page's move, then the steps. */
   run(plan: SimPlan, pageGroup: GPUBindGroup): void;
   /** What a test asks of the GPU, read back on request; null where the effect has nothing to read. */
@@ -116,14 +118,9 @@ export interface Solid {
   destroy(): void;
 }
 
-/** Which effect a solid grid is for: what is a slab differs (solid.wgsl). */
-export type SolidMode = 'snow' | 'smoke' | 'water';
-const MODE_CODES: Record<SolidMode, number> = { snow: 1, smoke: 2, water: 3 };
-
 export function createSolid(
   device: GPUDevice,
   pipeline: SolidPipeline,
-  mode: SolidMode,
   cellCss: number,
   width: number,
   height: number,
@@ -137,7 +134,6 @@ export function createSolid(
   const cells = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const data = new ArrayBuffer(16);
   new Float32Array(data, 0, 1)[0] = cellCss;
-  new Uint32Array(data, 4, 1)[0] = MODE_CODES[mode];
   new Uint32Array(data, 8, 2).set([width, height]);
   device.queue.writeBuffer(cells, 0, data);
   const group = device.createBindGroup({

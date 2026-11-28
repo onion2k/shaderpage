@@ -55,8 +55,8 @@ export function measureBlocks(container: HTMLElement): Block[] {
     if (rect.width > 0 && rect.height > 0) blocks.push(at(rect, 'field'));
   }
   // Running text, last, so that the indexes of every other block stay as they were: the box of each paragraph, list
-  // item (a card is a block already), summary, label, the nav, the site name and the header's two buttons. Snow settles on the letters in these, one
-  // cell deep at most, and lies in full drifts on the letters of a heading.
+  // item (a card is a block already), summary, label, the nav, the site name and the header's two buttons. No shader reads these now (snow's
+  // one-cell-deep rule for body text went with its falling-sand grid); they stay so that the uniform boxes of every effect are as they were.
   for (const el of Array.from(
     container.querySelectorAll('p, li:not(.card), summary, label, nav a, .top .name, .top button'),
   )) {

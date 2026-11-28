@@ -66,7 +66,7 @@ describe('the shader files', () => {
     .sort();
 
   // The compute modules of the simulations: the solid grid they share, and each one's own stepping rules.
-  const COMPUTE = ['solid.wgsl', 'snow-step.wgsl', 'smoke-step.wgsl', 'water-step.wgsl'];
+  const COMPUTE = ['solid.wgsl', 'snow-step.wgsl', 'snow-flakes.wgsl', 'smoke-step.wgsl', 'water-step.wgsl'];
 
   it('are one per effect, the shared file, the halo pass and the simulations’ compute modules, and no others', () => {
     expect(files).toEqual([...EFFECTS.map((e) => `${e.id}.wgsl`), 'common.wgsl', 'halo.wgsl', ...COMPUTE].sort());
