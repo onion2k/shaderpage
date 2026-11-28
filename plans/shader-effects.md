@@ -1,6 +1,6 @@
 # Effect menu and eight new shader effects
 
-State: building, part 10 of 10.
+State: landed on main at b4fa73f, 2026-11-28.
 
 Agreed with Chris 2026-11-27; building from 2026-11-28 on the parent commit 3842c7c.
 
