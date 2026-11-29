@@ -11,7 +11,11 @@ import { SETTINGS, type SettingValues } from './effects/settings';
 import { TINTS } from './effects/tints';
 import { causticsModule } from './fx/effects/caustics';
 import { cobwebsModule } from './fx/effects/cobwebs';
+import { dissolveModule } from './fx/effects/dissolve';
+import { feedPointer } from './fx/feed';
+import { gardenModule } from './fx/effects/garden';
 import { godraysModule } from './fx/effects/godrays';
+import { inkModule } from './fx/effects/ink';
 import { neonModule } from './fx/effects/neon';
 import { rainModule } from './fx/effects/rain';
 import { ripplesModule } from './fx/effects/ripples';
@@ -36,6 +40,9 @@ const REGISTRY = [
   neonModule,
   causticsModule,
   rainModule,
+  dissolveModule,
+  inkModule,
+  gardenModule,
 ];
 
 function wireHello(): void {
@@ -191,6 +198,15 @@ function start(): void {
     gust: (point) => fx.hold('smoke', point),
     wind: (strength) => fx.hold('snow', strength),
     pour: (point) => fx.hold('water', point),
+    scatter: (on) => fx.hold('dissolve', on ? 1 : null),
+    pointer: (kind, point, pressed) =>
+      feedPointer(
+        fx,
+        EFFECTS.map((e) => e.id),
+        kind,
+        point,
+        pressed,
+      ),
     read: (request) => fx.read(request),
     loseDevice: () => fx.loseDevice(),
     timings: () => fx.timings(),

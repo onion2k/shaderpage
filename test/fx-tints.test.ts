@@ -86,6 +86,9 @@ describe('the two sets of default tints (plans/drop-in.md, part 3)', () => {
     flame: '#c84a00',
     smoke: '#6e7b80',
     water: '#0f6f8a',
+    // Garden's (plans/dissolve-ink-garden.md), shown to Chris with the effect.
+    moss: '#3b7a45',
+    petal: '#b02e6a',
   };
   it("the light set is the one Chris agreed, name for name, and has the dark set's names", () => {
     expect(LIGHT_TINTS).toEqual(light);

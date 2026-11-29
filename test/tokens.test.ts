@@ -169,9 +169,9 @@ describe('the light an effect lays on the ground stays readable near content (cr
 
   // Godrays is left out at Chris's word (2026-11-28): its light sits at the mouse, so the visitor sets how bright the
   // ground beside the text is by where they put it, and the text's own pixels cast its shadows with no dimmed outline.
-  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics'] as const;
+  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics', 'ink', 'garden'] as const;
 
-  it('is held for Smoke and fire, Water, Neon and Caustics: every brightening effect but Godrays', () => {
+  it('is held for Smoke and fire, Water, Neon, Caustics, Ink bleed and Garden: every brightening effect but Godrays', () => {
     expect(brightening.map((e) => e.id).filter((id) => id !== 'godrays')).toEqual([...NEAR_HELD]);
   });
 
@@ -220,8 +220,10 @@ describe('the light an effect lays on the ground beside a slab keeps the slab at
     caustics: 'add',
     smoke: 'mix',
     water: 'mix',
+    ink: 'mix',
+    garden: 'mix',
   };
-  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics'] as const;
+  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics', 'ink', 'garden'] as const;
 
   const constant = (file: string, name: string): number => {
     const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
@@ -330,14 +332,15 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
   const INK = '#111111';
   const textFloor = luminanceFloor(INK, TEXT);
   const slabFloor = luminanceFloor(INK, EDGE);
-  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics'] as const;
-  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics'] as const;
+  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics', 'garden'] as const;
+  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics', 'garden'] as const;
   const laidOn: Record<string, 'shade' | 'mix'> = {
     godrays: 'shade',
     neon: 'shade',
     caustics: 'shade',
     smoke: 'mix',
     water: 'mix',
+    garden: 'mix',
   };
   const constant = (file: string, name: string): number => {
     const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
@@ -370,6 +373,14 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
     for (const [name, colour] of tintsOf(id)) {
       expect(luminance(laid(id, colour, k)), `${id}: --${name} at ${k}`).toBeGreaterThanOrEqual(slabFloor);
     }
+  });
+
+  it('ink bleed: its own colour is the page’s ink, and mixed in near content at its cap it keeps that ink at 7:1', () => {
+    // Ink has no tint of its own on a host page: it bleeds the page's own text, here the fixture's near-black.
+    const near = constant('src/effects/ink.wgsl', 'LIGHT_NEAR_MAX');
+    expect(luminance(mixLight(white, parseHex(INK), near))).toBeGreaterThanOrEqual(textFloor);
+    const slab = constant('src/effects/ink.wgsl', 'SLAB_NEAR_MAX');
+    expect(luminance(mixLight(white, parseHex(INK), slab))).toBeGreaterThanOrEqual(slabFloor);
   });
 
   it('would catch a shade that was too deep: the far maximum of Neon breaks the text floor', () => {

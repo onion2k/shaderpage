@@ -2,7 +2,7 @@
 // Each opens the page through `?test` (the clock held), brings it to the scene by stepping time, and says what part of
 // the viewport the picture is of. A scene that changes what it draws changes its pictures: write them again then.
 import { expect, type Page } from '@playwright/test';
-import { choose, open, scrollTop, settle, state, step } from './site';
+import { choose, open, scrollTo, scrollTop, settle, state, step } from './site';
 import type { EffectId } from '../src/effects/catalog';
 
 export interface Scene {
@@ -19,8 +19,8 @@ export interface Scene {
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 const NARROW = { width: 320, height: 640 };
-/** Tall enough for the whole menu panel, all nine effects, at the narrowest width. */
-const NARROW_TALL = { width: 320, height: 900 };
+/** Tall enough for the whole menu panel, every effect, at the narrowest width. */
+const NARROW_TALL = { width: 320, height: 1000 };
 
 /** The header, from the top left of the view to its bottom and right edges: where the effects control is. */
 async function header(page: Page) {
@@ -137,6 +137,98 @@ const snowSettingsOpen = async (page: Page) => {
   expect((await state(page)).effect).toBe('snow');
 };
 
+/**
+ * Garden (plans/dissolve-ink-garden.md): `#how` brought near the top, the pointer resting 24 s above its heading and
+ * above each card in view (fed through `site.sweep`, so a run is the same every time), then 10 s with the pointer gone
+ * and the view still, so the reading rule grows moss beside the text.
+ */
+const gardenTended = async (page: Page) => {
+  await open(page);
+  await choose(page, 'garden');
+  const top = await page.evaluate(() => {
+    const how = document.querySelector('#how');
+    const c = document.querySelector('[data-htmlgpu-fx="page"]');
+    if (!how || !c) throw new Error('no #how in the canvas');
+    return how.getBoundingClientRect().top + c.scrollTop;
+  });
+  await scrollTo(page, top - 120);
+  const spots = await page.evaluate(() => {
+    const above = (el: Element | null, by: number) => {
+      const r = el?.getBoundingClientRect();
+      return r && r.top < innerHeight ? [{ x: r.left + r.width / 2, y: r.top - by }] : [];
+    };
+    return [
+      ...above(document.querySelector('#how-title'), 10),
+      ...Array.from(document.querySelectorAll('.card')).flatMap((c) => above(c, 14)),
+    ];
+  });
+  for (const at of spots) {
+    await page.evaluate((p) => window.site?.sweep([p]), at);
+    await step(page, 24);
+  }
+  await page.evaluate(() => window.site?.leave());
+  await step(page, 10);
+  expect((await state(page)).effect).toBe('garden');
+  expect((await state(page)).failed).toEqual({});
+};
+
+/**
+ * Ink bleed (plans/dissolve-ink-garden.md): a wet sweep of 2 s through the hero heading and on past its end, then back
+ * along the button's top edge (fed through `site.sweep`, so a run is the same every time), and 4 s more.
+ */
+const inkSwept = async (page: Page) => {
+  await open(page);
+  await choose(page, 'ink');
+  const [h, b] = await page.evaluate(() =>
+    ['#hero-title', '.hero .button'].map((sel) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (!r) throw new Error(`no ${sel}`);
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    }),
+  );
+  const width = page.viewportSize()?.width ?? 1280;
+  const points = [
+    ...Array.from({ length: 41 }, (_, i) => ({
+      x: h.x + (i / 40) * Math.min(h.w + 100, width - 20),
+      y: h.y + h.h * 0.5 + 40 * Math.sin(i / 3),
+    })),
+    ...Array.from({ length: 21 }, (_, i) => ({
+      x: b.x + b.w + 20 - (i * (b.w + 40)) / 20,
+      y: b.y - 14 + 6 * Math.sin(i),
+    })),
+  ];
+  await page.evaluate((p) => window.site?.sweep(p, 2), points);
+  await step(page, 4);
+  expect((await state(page)).effect).toBe('ink');
+  expect((await state(page)).failed).toEqual({});
+};
+
+/**
+ * Dissolve (plans/dissolve-ink-garden.md): a zigzag swipe through the hero heading at 3,000 CSS px a second (fed through
+ * `site.sweep`, so a run is the same every time), the grains held loose, and 1.15 s more: the heading drifting away.
+ */
+const dissolveSwept = async (page: Page) => {
+  await open(page);
+  await choose(page, 'dissolve');
+  await page.evaluate(() => window.site?.scatter(true));
+  const h = await page.evaluate(() => {
+    const r = document.querySelector('#hero-title')?.getBoundingClientRect();
+    if (!r) throw new Error('no hero heading');
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+  });
+  const points = Array.from({ length: 31 }, (_, i) => ({
+    x: h.x + (i / 30) * h.width,
+    y: h.y + h.height * (0.25 + 0.5 * (i % 2)),
+  }));
+  let length = 0;
+  for (let i = 1; i < points.length; i++)
+    length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  await page.evaluate(([p, s]) => window.site?.sweep(p, s), [points, length / 3000] as const);
+  await step(page, 1.15);
+  expect((await state(page)).effect).toBe('dissolve');
+  expect((await state(page)).failed).toEqual({});
+};
+
 /** Each new effect at 1280 wide, after the time its picture was first looked at (the scratchpad pictures of parts 4 to 8). */
 const EFFECT_TIMES: [EffectId, number][] = [
   ['godrays', 3],
@@ -177,4 +269,10 @@ export const SCENES: Scene[] = [
   { name: 'menu-snow-settings-1280', ...DESK, draw: snowSettingsOpen },
   { name: 'effect-snow-390', ...PHONE, draw: effectAfter('snow', 30) },
   { name: 'effect-water-390', ...PHONE, draw: effectAfter('water', 10) },
+  { name: 'effect-dissolve-1280', ...DESK, draw: dissolveSwept },
+  { name: 'effect-dissolve-390', ...PHONE, draw: dissolveSwept },
+  { name: 'effect-ink-1280', ...DESK, draw: inkSwept },
+  { name: 'effect-ink-390', ...PHONE, draw: inkSwept },
+  { name: 'effect-garden-1280', ...DESK, draw: gardenTended },
+  { name: 'effect-garden-390', ...PHONE, draw: gardenTended },
 ];

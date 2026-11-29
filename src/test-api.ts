@@ -68,6 +68,8 @@ export interface SiteHooks {
   gust(point: { x: number; y: number } | null): void;
   wind(strength: number | null): void;
   pour(point: { x: number; y: number } | null): void;
+  scatter(on: boolean): void;
+  pointer(kind: 'move' | 'down' | 'up' | 'leave', point: { x: number; y: number }, pressed: boolean): void;
   read(request: unknown): Promise<unknown>;
   loseDevice(): void;
   timings(): Work[];
@@ -125,6 +127,38 @@ export function installTestApi(hooks: SiteHooks): void {
     /** The snow read back from the GPU: for each rectangle of the view (CSS pixels) the flakes settled in it (still for 0.5 s), and the flakes in all. */
     snow: (rects: { x: number; y: number; width: number; height: number }[]) => hooks.read({ rects }),
     smoke: (box: { x: number; y: number; width: number; height: number }) => hooks.read({ box }),
+    /** Dissolve's grains read back from the GPU and counted: `{ content, home, loose, resting, returning, most, inSolid, supported }`. Null where Dissolve is not drawn. */
+    grains: () => hooks.read({ grains: true }),
+    /** Holds Dissolve's grains loose, never sent home, or lets go (and they go home as the rule says). */
+    scatter: (on: boolean) => hooks.scatter(on),
+    /** The ink over a box of the view (CSS pixels), read back from the GPU: `{ sum, max, cells, mean, inSolid, wet }`. Null where Ink bleed is not drawn. */
+    ink: (box: { x: number; y: number; width: number; height: number }) => hooks.read({ ink: box }),
+    /** The garden's growth in each rectangle of the page (CSS pixels of the page, not the view), 0..1: `{ cols, rows, rects: [{ max, mean }] }`. Null where Garden is not drawn. */
+    garden: (rects: { x: number; y: number; width: number; height: number }[]) => hooks.read({ garden: rects }),
+    /**
+     * A pointer's path, fed to the effects' pointer hooks at stepped times: the points (CSS pixels from the canvas's
+     * corner, `down` where a button is held) are spread evenly over `seconds`, stepping the clock between them, so a
+     * sweep and the picture after it are the same every run. A run of `down` points is one press. The pointer is left
+     * at the last point; `leave()` takes it away.
+     */
+    sweep(points: { x: number; y: number; down?: boolean }[], seconds = 0): void {
+      const gap = points.length > 1 ? seconds / (points.length - 1) : 0;
+      let down = false;
+      for (const [i, p] of points.entries()) {
+        if (i > 0 && gap > 0) api.step(gap);
+        const want = p.down === true;
+        const at = { x: p.x, y: p.y };
+        if (want && !down) hooks.pointer('down', at, true);
+        else hooks.pointer('move', at, want);
+        if (!want && down) hooks.pointer('up', at, false);
+        down = want;
+      }
+      const last = points.at(-1);
+      if (down && last) hooks.pointer('up', { x: last.x, y: last.y }, false);
+      api.step(0);
+    },
+    /** Takes the pointer out of the view, as leaving the window does. */
+    leave: () => hooks.pointer('leave', { x: 0, y: 0 }, false),
     loseDevice: () => hooks.loseDevice(),
     /** Milliseconds of script in the paint handler and in the loop's tick, the last `TIMINGS_KEPT` of them. */
     timings: () => hooks.timings(),

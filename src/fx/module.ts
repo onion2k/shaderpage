@@ -91,6 +91,11 @@ export interface EffectHooks {
   clear?(): void;
   /** What this effect adds to the uniforms. */
   uniforms?(view: View): Pick<UniformValues, 'light' | 'tubes' | 'webs'>;
+  /**
+   * Something of this effect's own is moving, so frames are wanted though it is not ambient: worked out from the clock
+   * on the script side, never read from the GPU, so that a stepped test gets the same frames every run.
+   */
+  busy?(now: number): boolean;
   /** The simulation's plan for this frame. */
   simulate?(view: View): SimPlan;
   pointerMove?(at: PointerAt): void;

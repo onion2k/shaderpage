@@ -30,6 +30,9 @@ const labels: Record<EffectId, string[]> = {
   neon: ['Brightness', 'Glow width', 'Flicker'],
   caustics: ['Brightness', 'Scale', 'Speed'],
   rain: ['Drops', 'Drop size', 'Bend'],
+  dissolve: ['Brush', 'Breaks at', 'Gravity', 'Comes back after'],
+  ink: ['Brush', 'Spread', 'Dries in', 'Fades after'],
+  garden: ['Flowers after', 'Reading counts', 'Sway'],
 };
 
 const wgsl = (name: string) => readFileSync(new URL(`../src/effects/${name}.wgsl`, import.meta.url), 'utf8');
@@ -41,7 +44,7 @@ describe('the catalog of settings', () => {
         SETTINGS[id].map((s) => s.label),
         id,
       ).toEqual(labels[id]);
-    expect(EFFECTS.reduce((n, e) => n + SETTINGS[e.id].length, 0)).toBe(29); // the plan says 30; its table has 29 rows
+    expect(EFFECTS.reduce((n, e) => n + SETTINGS[e.id].length, 0)).toBe(40); // the settings plan's 29, and Dissolve's four, Ink's four and Garden's three (plans/dissolve-ink-garden.md)
   });
 
   it('has each default inside its range and on a step from the lowest', () => {
@@ -202,6 +205,8 @@ describe('each slot is read by the shader for the thing its setting says (a sett
     'rain.drops': />\s*u\.params\[0\]\.x\)\s*\{\s*return/,
     'rain.size': /pow\(hash\(cell, k \+ 4\.0\), 1\.5\)\)\s*\*\s*u\.params\[0\]\.y/,
     'rain.bend': /len\s*>\s*u\.params\[0\]\.z/,
+    'ink.fades': /u\.time - dried - u\.params\[0\]\.x/,
+    'garden.sway': /let sway = u\.params\[0\]\.x\s*\*/,
   };
 
   it('pins every setting that has a slot, and no other', () => {

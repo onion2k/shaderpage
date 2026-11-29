@@ -25,4 +25,9 @@ export const TINTS: Partial<Record<EffectId, TintTokens>> = {
   water: { tint: 'water' },
   // The glint of a drop on the glass is the page's own text colour.
   rain: { tint: 'text' },
+  // Ink bleeds in the colour of the content it comes from, so it has no token of its own. The text is named here because
+  // it is the brightest content that bleeds onto the ground: it is what the near-content cap is held against.
+  ink: { tint: 'text' },
+  // Moss and stems in the one colour, petals in the other.
+  garden: { tint: 'moss', tint2: 'petal' },
 };

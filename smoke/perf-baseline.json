@@ -27,65 +27,83 @@
     }
   },
   "download": {
-    "rawBytes": 130710,
-    "gzipBytes": 43251,
-    "budgetRawBytes": 143781,
-    "budgetGzipBytes": 47577
+    "rawBytes": 186059,
+    "gzipBytes": 60595,
+    "budgetRawBytes": 204665,
+    "budgetGzipBytes": 66655
   },
   "drop": {
     "ripples": {
-      "rawBytes": 42364,
-      "gzipBytes": 16803,
-      "budgetRawBytes": 46601,
-      "budgetGzipBytes": 18484
+      "rawBytes": 46614,
+      "gzipBytes": 18365,
+      "budgetRawBytes": 51276,
+      "budgetGzipBytes": 20202
     },
     "godrays": {
-      "rawBytes": 43073,
-      "gzipBytes": 17100,
-      "budgetRawBytes": 47381,
-      "budgetGzipBytes": 18810
+      "rawBytes": 47323,
+      "gzipBytes": 18645,
+      "budgetRawBytes": 52056,
+      "budgetGzipBytes": 20510
     },
     "cobwebs": {
-      "rawBytes": 49058,
-      "gzipBytes": 19521,
-      "budgetRawBytes": 53964,
-      "budgetGzipBytes": 21474
+      "rawBytes": 53312,
+      "gzipBytes": 21097,
+      "budgetRawBytes": 58644,
+      "budgetGzipBytes": 23207
     },
     "snow": {
-      "rawBytes": 66596,
-      "gzipBytes": 24611,
-      "budgetRawBytes": 73256,
-      "budgetGzipBytes": 27073
+      "rawBytes": 70866,
+      "gzipBytes": 26168,
+      "budgetRawBytes": 77953,
+      "budgetGzipBytes": 28785
     },
     "smoke": {
-      "rawBytes": 62514,
-      "gzipBytes": 23017,
-      "budgetRawBytes": 68766,
-      "budgetGzipBytes": 25319
+      "rawBytes": 66773,
+      "gzipBytes": 24567,
+      "budgetRawBytes": 73451,
+      "budgetGzipBytes": 27024
     },
     "water": {
-      "rawBytes": 61475,
-      "gzipBytes": 22828,
-      "budgetRawBytes": 67623,
-      "budgetGzipBytes": 25111
+      "rawBytes": 65728,
+      "gzipBytes": 24376,
+      "budgetRawBytes": 72301,
+      "budgetGzipBytes": 26814
     },
     "neon": {
-      "rawBytes": 46032,
-      "gzipBytes": 18271,
-      "budgetRawBytes": 50636,
-      "budgetGzipBytes": 20099
+      "rawBytes": 50280,
+      "gzipBytes": 19819,
+      "budgetRawBytes": 55309,
+      "budgetGzipBytes": 21801
     },
     "caustics": {
-      "rawBytes": 42449,
-      "gzipBytes": 16875,
-      "budgetRawBytes": 46694,
-      "budgetGzipBytes": 18563
+      "rawBytes": 46699,
+      "gzipBytes": 18430,
+      "budgetRawBytes": 51369,
+      "budgetGzipBytes": 20273
     },
     "rain": {
-      "rawBytes": 43787,
-      "gzipBytes": 17418,
-      "budgetRawBytes": 48166,
-      "budgetGzipBytes": 19160
+      "rawBytes": 48037,
+      "gzipBytes": 18975,
+      "budgetRawBytes": 52841,
+      "budgetGzipBytes": 20873
+    },
+    "dissolve": {
+      "rawBytes": 67295,
+      "gzipBytes": 24845,
+      "budgetRawBytes": 74025,
+      "budgetGzipBytes": 27330
+    },
+    "ink": {
+      "rawBytes": 61735,
+      "gzipBytes": 23276,
+      "budgetRawBytes": 67909,
+      "budgetGzipBytes": 25604
+    },
+    "garden": {
+      "rawBytes": 54236,
+      "gzipBytes": 21381,
+      "budgetRawBytes": 59660,
+      "budgetGzipBytes": 23520
     }
   }
 }

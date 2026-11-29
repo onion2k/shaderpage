@@ -59,7 +59,7 @@ function tops(page: Page): Promise<Record<string, number>> {
 }
 
 test.describe('criterion 1: the menu', () => {
-  test('shows, lists the nine effects with Ripples checked, and its targets are 44 px', async ({ page }) => {
+  test('shows, lists every effect with Ripples checked, and its targets are 44 px', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page);
     await expect(page.locator('#menu')).toBeVisible();
@@ -72,7 +72,7 @@ test.describe('criterion 1: the menu', () => {
     await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
     const labels = await page.locator('#menu-panel fieldset label').allTextContents();
     expect(labels.map((l) => l.trim())).toEqual(EFFECTS.map((e) => e.label));
-    expect(await page.locator('#menu-panel fieldset input[type="radio"]').count()).toBe(9);
+    expect(await page.locator('#menu-panel fieldset input[type="radio"]').count()).toBe(EFFECTS.length);
     await expect(radio(page, 'ripples')).toBeChecked();
     expect(await page.locator('#menu-panel fieldset legend').count()).toBe(1);
 
@@ -1611,7 +1611,16 @@ test.describe('criterion 5, extended: text on the ground is left alone', () => {
       return Array.from(found).map((c) => (c.match(/\d+/g) ?? []).slice(0, 3).map(Number) as [number, number, number]);
     });
     const slabs = await rectsOf(page, '.card, .button, #hello-form input, #hello-form button');
-    return { colours, slabs };
+    // A list's round bullet marker is drawn a little differently inside the canvas, whatever the effect (CLAUDE.md, "What
+    // is not held"): its box, to the left of each item's first line, is left out with the slabs. It came into the view at
+    // 1500 when the lede grew a line (plans/dissolve-ink-garden.md).
+    const markers = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('li'))
+        .map((li) => li.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.bottom > 0 && r.top < innerHeight)
+        .map((r) => ({ x: r.left - 28, y: r.top, width: 28, height: 30 })),
+    );
+    return { colours, slabs: [...slabs, ...markers] };
   }
 
   const cases: { id: string; seconds: number }[] = [

@@ -179,8 +179,13 @@ export function mount(options: MountOptions): Mount {
     scroll,
     clock,
     ambient: () => (session ? effectInfo(session.renderer.effect).ambient : false),
+    busy: () => busyNow(),
     active: () => session !== undefined,
   });
+  /** The effect drawn has something of its own moving (its `busy` hook). */
+  function busyNow(): boolean {
+    return session ? (hooks.get(session.renderer.effect)?.busy?.(clock.now()) ?? false) : false;
+  }
   const uniforms = new Float32Array(UNIFORM_FLOATS);
   const timings = createTimings();
 
@@ -509,7 +514,8 @@ export function mount(options: MountOptions): Mount {
         pointer = { x: (event.clientX - r.left) * scale, y: (event.clientY - r.top) * scale };
         const at = pointerAt(event);
         for (const h of hooksList) h.pointerMove?.(at);
-        if (ripples.move(at.view.x, at.view.y, r.width, r.height, at.now)) schedule();
+        // A move that set the effect moving (a swipe that breaks grains, a wet brush) starts the loop, as a ripple does.
+        if (ripples.move(at.view.x, at.view.y, r.width, r.height, at.now) || busyNow()) schedule();
       },
       { passive: true, signal },
     );

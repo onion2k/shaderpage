@@ -111,6 +111,25 @@ export const SETTINGS: Record<EffectId, readonly Setting[]> = {
     make('size', 'Drop size', [0.5, 1, 0.05, 1], times, { slot: 1 }),
     make('bend', 'Bend', [0, 6, 0.5, 6], px, { slot: 2 }),
   ],
+  dissolve: [
+    make('brush', 'Brush', [16, 96, 2, 40], px),
+    make('speed', 'Breaks at', [600, 3000, 100, 1400], (v) => `${plain(v)} px/s`, {
+      note: 'How fast the pointer must move',
+    }),
+    make('gravity', 'Gravity', [0, 2, 0.05, 0], times, { note: 'At ×0 the grains only drift' }),
+    make('reform', 'Comes back after', [0.5, 6, 0.5, 2], seconds),
+  ],
+  ink: [
+    make('brush', 'Brush', [16, 96, 2, 48], px),
+    make('spread', 'Spread', [0.25, 2, 0.05, 1], times),
+    make('dries', 'Dries in', [2, 20, 0.5, 6], seconds),
+    make('fades', 'Fades after', [5, 120, 5, 40], seconds, { slot: 0 }),
+  ],
+  garden: [
+    make('grows', 'Flowers after', [5, 60, 1, 20], seconds, { note: 'Of the pointer held still' }),
+    make('reading', 'Reading counts', [0, 1, 0.05, 0.5], percent),
+    make('sway', 'Sway', [0, 2, 0.05, 1], times, { slot: 0 }),
+  ],
 };
 
 export function findSetting(id: EffectId, name: string): Setting | undefined {

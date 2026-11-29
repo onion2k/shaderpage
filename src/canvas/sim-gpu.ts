@@ -1,15 +1,18 @@
-// What the three simulations' GPU modules (snow-gpu.ts, smoke-gpu.ts, water-gpu.ts) share: the interface the renderer
+// What the simulations' GPU modules (snow-gpu.ts, smoke-gpu.ts, water-gpu.ts, and garden-gpu.ts, which has no compute) share: the interface the renderer
 // holds them by, the solid grid each makes from the page, and the compile-and-build helpers. A module is made when its
 // effect is first chosen, destroyed when another is chosen or the session ends, and made again at a new grid size
 // when the view changes size (the state is lost, as the plan says). Without one interface the renderer would know
 // each effect by name.
+import type { DissolvePlan } from '../effects/dissolve';
+import type { GardenPlan } from '../effects/garden';
+import type { InkPlan } from '../effects/ink';
 import type { SmokePlan } from '../effects/smoke';
 import type { SnowPlan } from '../effects/snow';
 import type { WaterPlan } from '../effects/water';
 import { withCommon } from '../effects/sources';
 import solid from '../effects/solid.wgsl?raw';
 
-export type SimPlan = SnowPlan | SmokePlan | WaterPlan;
+export type SimPlan = SnowPlan | SmokePlan | WaterPlan | GardenPlan | InkPlan | DissolvePlan;
 
 /** What a module is told about the view when it is fitted: CSS pixels of the canvas, and its grid in device pixels. */
 export interface ViewSize {
