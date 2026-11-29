@@ -3,7 +3,7 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect; building); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect); they say what was built and why.
 
 Updated on 2026-11-29 after part 6 of the drop-in plan (`plans/drop-in.md`: one script file per effect, for any page; the
 brochure is built on the same core). Where a thing does not exist, this file says so: read it as "not yet", not as

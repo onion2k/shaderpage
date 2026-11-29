@@ -1,6 +1,6 @@
 # Words for the drop-in effects
 
-State: building, part 6 of 6.
+State: agreed 2026-11-29.
 
 Drafted by Claude for Chris to edit. These words become `fx/README.md`, which the build copies to `dist/fx/README.md`.
 Everything said here about what happens on a page is what `smoke/drop.spec.ts` holds, on this Mac's Chrome 158.

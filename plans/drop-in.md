@@ -1,6 +1,6 @@
 # Drop-in effects: one script file per effect
 
-State: building, part 6 of 6.
+State: landed on main at 68346d6, 2026-11-29.
 
 ## Context
 
