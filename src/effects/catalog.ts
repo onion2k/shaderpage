@@ -2,13 +2,25 @@
 // the rest of the page needs. Without one list the menu, the renderer, the frame decision and the tests would each
 // keep their own, and an effect added to one would be missing from another. Pure.
 
-export type EffectId = 'ripples' | 'godrays' | 'cobwebs' | 'snow' | 'smoke' | 'water' | 'neon' | 'caustics' | 'rain';
+export type EffectId =
+  | 'ripples'
+  | 'godrays'
+  | 'cobwebs'
+  | 'snow'
+  | 'smoke'
+  | 'water'
+  | 'neon'
+  | 'caustics'
+  | 'rain'
+  | 'dissolve'
+  | 'ink'
+  | 'garden';
 
 export interface EffectInfo {
   id: EffectId;
   /** What the menu shows. */
   label: string;
-  /** Draws every frame while chosen, and not only while something moves. Only Ripples is not. */
+  /** Draws every frame while chosen, and not only while something moves. Ripples, Dissolve and Ink bleed are not. */
   ambient: boolean;
   /** `#fx-page` has no ground of its own, so the texture's alpha says where the page has content. */
   masked: boolean;
@@ -26,6 +38,9 @@ export const EFFECTS: readonly EffectInfo[] = [
   { id: 'neon', label: 'Neon', ambient: true, masked: true, brightens: true },
   { id: 'caustics', label: 'Caustics', ambient: true, masked: true, brightens: true },
   { id: 'rain', label: 'Rain on the glass', ambient: true, masked: false, brightens: false },
+  { id: 'dissolve', label: 'Dissolve', ambient: false, masked: true, brightens: false },
+  { id: 'ink', label: 'Ink bleed', ambient: false, masked: true, brightens: true },
+  { id: 'garden', label: 'Garden', ambient: true, masked: true, brightens: true },
 ];
 
 export const DEFAULT_EFFECT: EffectId = 'ripples';

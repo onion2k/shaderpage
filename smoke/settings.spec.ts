@@ -212,6 +212,48 @@ const stutterAt = (() => {
   throw new Error('no stutter found');
 })();
 
+/** The pointer resting just above the first card for 22 s, with the page scrolled to it: moss, sprouts and flowers. */
+const tended: Scene = {
+  act: async (page) => {
+    await scrollTo(page, 600);
+    const at = await page.evaluate(() => {
+      const r = document.querySelector('.card')?.getBoundingClientRect();
+      if (!r) throw new Error('no card');
+      return { x: r.left + r.width / 2, y: r.top - 14 };
+    });
+    await page.evaluate((p) => window.site?.sweep([p]), at);
+    await step(page, 22);
+  },
+};
+
+/** A wet sweep along the hero heading and past its end, then `after` seconds. */
+const wetted = (after: number): Scene => ({
+  act: async (page) => {
+    const h = await page.evaluate(() => {
+      const r = document.querySelector('#hero-title')?.getBoundingClientRect();
+      if (!r) throw new Error('no hero heading');
+      return { x: r.left, y: r.top + r.height / 2, width: r.width };
+    });
+    const points = Array.from({ length: 41 }, (_, i) => ({ x: h.x + (i / 40) * (h.width + 120), y: h.y }));
+    await page.evaluate((p) => window.site?.sweep(p, 1.2), points);
+    await step(page, after);
+  },
+});
+
+/** A swipe through the hero heading at 2,000 CSS px a second, then 1 s. */
+const swiped: Scene = {
+  act: async (page) => {
+    const h = await page.evaluate(() => {
+      const r = document.querySelector('#hero-title')?.getBoundingClientRect();
+      if (!r) throw new Error('no hero heading');
+      return { x: r.left, y: r.top + r.height * 0.4, width: r.width };
+    });
+    const points = Array.from({ length: 31 }, (_, i) => ({ x: h.x + (i / 30) * h.width, y: h.y }));
+    await page.evaluate(([p, s]) => window.site?.sweep(p, s), [points, h.width / 2000] as const);
+    await step(page, 1);
+  },
+};
+
 const scenes: Partial<Record<EffectId, Record<string, Scene>>> &
   Record<EffectId, { default: Scene } & Record<string, Scene>> = {
   ripples: { default: press, bend: scrolled },
@@ -223,6 +265,10 @@ const scenes: Partial<Record<EffectId, Record<string, Scene>>> &
   neon: { default: { act: (page) => step(page, stutterAt).then(() => undefined) } },
   caustics: { default: seconds(3) },
   rain: { default: seconds(2) },
+  // Fades after is seen once the ink has dried (6 s) and the shortest wait (5 s) is half through its fade.
+  dissolve: { default: swiped },
+  ink: { default: wetted(2), fades: wetted(14) },
+  garden: { default: tended },
 };
 
 async function picture(page: Page, id: EffectId, values: Record<string, number>, scene: Scene): Promise<Buffer> {

@@ -1,4 +1,4 @@
-// plans/drop-in.md, part 3: the lit effects on a light ground. fixtures/minimal.html?light&held is a white page with
+// plans/drop-in.md, part 3, and plans/dissolve-ink-garden.md: the lit effects, and Ink bleed and Garden, on a light ground. fixtures/minimal.html?light&held is a white page with
 // black text, a card, a field and a rule, wrapped by the core (not the brochure) with the clock held. Each lit effect
 // must change the ground somewhere in the view by at least 8 levels (so that it is seen, not merely not broken), and
 // the ground within 5 CSS px of the text must still hold the text at 7:1 as drawn, measured over the view as
@@ -39,9 +39,40 @@ const holds: Record<string, [number, number] | undefined> = {
   caustics: undefined,
   water: undefined,
 };
-const seconds: Record<string, number> = { godrays: 3, neon: 3, smoke: 4, caustics: 3, water: 10 };
+const seconds: Record<string, number> = { godrays: 3, neon: 3, smoke: 4, caustics: 3, water: 10, ink: 2, garden: 2 };
 
-for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const) {
+/**
+ * What brings Ink bleed and Garden (plans/dissolve-ink-garden.md) to their fullest before the picture: a wet sweep along
+ * the heading and the first card's top, every setting at its highest; the pointer resting above the first card and
+ * beside the heading, flowers quickest, reading at its most. Fed through `site.sweep`, as the brochure's tests are.
+ */
+const acts: Record<string, ((page: Page) => Promise<void>) | undefined> = {
+  ink: async (page) => {
+    await page.evaluate(() => window.site?.settings('ink', { brush: 96, spread: 2, dries: 20, fades: 120 }));
+    const [h] = await rectsOf(page, 'h1');
+    const [card] = await rectsOf(page, '.card');
+    const points = [
+      ...Array.from({ length: 21 }, (_, i) => ({ x: h.x + (i / 20) * (h.width + 80), y: h.y + h.height / 2 })),
+      ...Array.from({ length: 21 }, (_, i) => ({ x: card.x + (i / 20) * card.width, y: card.y - 10 })),
+    ];
+    await page.evaluate((p) => window.site?.sweep(p, 1.5), points);
+  },
+  garden: async (page) => {
+    await page.evaluate(() => window.site?.settings('garden', { grows: 5, reading: 1 }));
+    const [h] = await rectsOf(page, 'h1');
+    const [card] = await rectsOf(page, '.card');
+    for (const at of [
+      { x: card.x + card.width / 2, y: card.y - 14 },
+      { x: h.x + h.width + 30, y: h.y + h.height / 2 },
+    ]) {
+      await page.evaluate((p) => window.site?.sweep([p]), at);
+      await step(page, 8);
+    }
+    await page.evaluate(() => window.site?.leave());
+  },
+};
+
+for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water', 'ink', 'garden'] as const) {
   test(`${id} on a light ground: changes the ground by at least 8 levels, and holds text at 7:1 and the card's edge at 3:1`, async ({
     page,
   }) => {
@@ -52,6 +83,7 @@ for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const) {
     await choose(page, id);
     const hold = holds[id];
     if (hold) await page.evaluate(([x, y]) => window.site?.light(x, y), hold);
+    await acts[id]?.(page);
     await step(page, seconds[id]);
     const lit = await shot(page);
 

@@ -44,7 +44,7 @@
           <p class="lede">
             The browser lays this page out as ordinary HTML, hands its pixels to the graphics card, and a WebGPU shader
             draws them. Move the pointer, press anywhere, or scroll, and the page ripples. Pick another effect at the
-            top for light, weather, fire or water. Underneath, it is still a web page.
+            top for light, weather, fire, water, ink, dust or a garden. Underneath, it is still a web page.
           </p>
           <a class="button" href="#how">See how it works</a>
         </section>
@@ -119,14 +119,17 @@
             <p>
               No. Clicks land where the page was laid out. As a shockwave passes, it pushes what you see aside by up to
               22 pixels for a moment, and it is gone in about two seconds. Rain on the glass bends what is under a drop
-              by up to 6 pixels. The other effects draw around the page's content and leave it where it is.
+              by up to 6 pixels. Dissolve goes furthest: a quick swipe blows the words apart into dust that drifts away,
+              and two seconds later it all flies home. A button you can only see as dust still works where it was. The
+              other effects draw around the page's content and leave it where it is.
             </p>
           </details>
           <details>
             <summary>Is the page redrawn all the time?</summary>
             <p>
-              With Ripples, no. The page is handed to the graphics card only when it changes, and frames are drawn only
-              while something is moving. At rest it draws nothing.
+              With Ripples, Dissolve and Ink bleed, no. The page is handed to the graphics card only when it changes,
+              and frames are drawn only while something is moving: a ripple, dust, or ink that is still wet or fading.
+              At rest they draw nothing.
               <strong>Measured here:</strong> no frames and no uploads over 600 ms at rest. The other effects are always
               moving, so they draw every frame while they are chosen, but the page itself is still handed over only when
               it changes.

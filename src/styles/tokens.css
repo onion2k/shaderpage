@@ -34,6 +34,8 @@
   --flame: #ff8a3d;
   --smoke: #a9bcc0;
   --water: #35b6c9;
+  --moss: #7fc48a;
+  --petal: #ff9fc4;
 
   /* Type: the fonts already on the device, one stack for everything. What it looks like differs by device, by
      choice: no font file is downloaded and no request leaves the site. */

@@ -77,6 +77,34 @@ interface SiteApi {
     cells: number;
     mean: number;
   } | null>;
+  /** A stepped pointer path (plans/dissolve-ink-garden.md): view CSS px, `down` where a button is held. */
+  sweep(points: { x: number; y: number; down?: boolean }[], seconds?: number): void;
+  leave(): void;
+  grains(): Promise<{
+    content: number;
+    home: number;
+    loose: number;
+    resting: number;
+    returning: number;
+    most: number;
+    inSolid: number;
+    supported: number;
+    away: number;
+  } | null>;
+  scatter(on: boolean): void;
+  ink(box: { x: number; y: number; width: number; height: number }): Promise<{
+    sum: number;
+    max: number;
+    cells: number;
+    mean: number;
+    inSolid: number;
+    wet: number;
+  } | null>;
+  garden(rects: { x: number; y: number; width: number; height: number }[]): Promise<{
+    cols: number;
+    rows: number;
+    rects: { max: number; mean: number }[];
+  } | null>;
   loseDevice(): void;
   timings(): { kind: 'paint' | 'tick'; at: number; ms: number }[];
 }

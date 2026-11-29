@@ -19,6 +19,8 @@ export const DEFAULT_TINTS: Readonly<Record<string, string>> = {
   flame: '#ff8a3d',
   smoke: '#a9bcc0',
   water: '#35b6c9',
+  moss: '#7fc48a',
+  petal: '#ff9fc4',
 };
 
 /**
@@ -36,6 +38,8 @@ export const LIGHT_TINTS: Readonly<Record<string, string>> = {
   flame: '#c84a00',
   smoke: '#6e7b80',
   water: '#0f6f8a',
+  moss: '#3b7a45',
+  petal: '#b02e6a',
 };
 
 /** Every name a page may set as `--fx-<name>`: the defaults', and `text` for Rain. */

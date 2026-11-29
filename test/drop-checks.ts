@@ -24,6 +24,9 @@ export const OWN: Record<EffectId, string[]> = {
   neon: ['neon'],
   caustics: ['caustics'],
   rain: ['rain'],
+  dissolve: ['dissolve', 'dissolve-step', 'dissolve-grains', 'dissolve-source'],
+  ink: ['ink', 'ink-step', 'ink-source'],
+  garden: ['garden'],
 };
 
 /** Each owned file as a bundle holds it: a stretch from the middle of the file, so that a shared header cannot match. */

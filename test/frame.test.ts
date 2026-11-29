@@ -7,7 +7,7 @@ import { createFrame } from '../src/effects/frame';
 import { createRipples, RIPPLE_LIFE } from '../src/effects/ripples';
 import { createScroll } from '../src/effects/scroll';
 
-function setup(extra: { ambient?: () => boolean; active?: () => boolean } = {}) {
+function setup(extra: { ambient?: () => boolean; busy?: () => boolean; active?: () => boolean } = {}) {
   const clock = heldClock();
   const ripples = createRipples();
   const scroll = createScroll();
@@ -124,6 +124,36 @@ describe('an ambient effect (criterion 12 of plans/shader-effects.md)', () => {
     clock.step(RIPPLE_LIFE + 1);
     expect(frame.tick()).toEqual({ draw: true, more: true });
     expect(ripples.list).toHaveLength(0);
+  });
+});
+
+describe('a busy effect (plans/dissolve-ink-garden.md, criterion 2)', () => {
+  it('draws while it says it is busy, draws the tick it stops in, then stops', () => {
+    let busy = true;
+    const { clock, frame } = setup({ busy: () => busy });
+    for (let i = 0; i < 10; i++) {
+      clock.step(1 / 60);
+      expect(frame.tick()).toEqual({ draw: true, more: true });
+    }
+    busy = false;
+    clock.step(1 / 60);
+    // The tick that sees it stop is still drawn, so the last moved grain or drop of ink is on the screen.
+    expect(frame.tick()).toEqual({ draw: true, more: false });
+    clock.step(1 / 60);
+    expect(frame.tick()).toEqual({ draw: false, more: false });
+  });
+
+  it('draws the tick in which it first says it is busy', () => {
+    let calls = 0;
+    const { clock, frame } = setup({ busy: () => calls++ === 0 });
+    clock.step(1 / 60);
+    expect(frame.tick().draw).toBe(true);
+  });
+
+  it('draws nothing while effects are off', () => {
+    const { clock, frame } = setup({ busy: () => true, active: () => false });
+    clock.step(1 / 60);
+    expect(frame.tick()).toEqual({ draw: false, more: false });
   });
 });
 
