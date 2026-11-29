@@ -1,6 +1,6 @@
 # Three more effects: Dissolve, Ink bleed and Garden
 
-State: building, part 7 of 7.
+State: landed on main at 04b8e5c, 2026-11-29.
 
 Agreed with Chris 2026-11-29, decisions 1 to 7 as recommended. Chris asked for it to be built on Opus, not Sonnet.
 
