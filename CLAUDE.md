@@ -392,4 +392,4 @@ These are the kit's recommended defaults. Chris has not yet confirmed them.
 - An agent does nothing, on a branch or on the remote, without asking.
 - A branch or plan is stale after 30 days.
 
-Nothing is committed and there is no remote. The first commit is Chris's to ask for.
+The remote is `origin`, `https://github.com/onion2k/shaderpage.git`, and `main` tracks it. Nothing is pushed without asking.
