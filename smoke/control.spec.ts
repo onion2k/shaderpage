@@ -146,7 +146,7 @@ test.describe('criterion 9: reduced motion', () => {
       expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
       expect((await state(page)).wrapped).toBe(false);
       expect(await page.locator('canvas').count()).toBe(0);
-      expect(await page.evaluate(() => document.documentElement.classList.contains('in-canvas'))).toBe(false);
+      expect(await page.evaluate(() => document.documentElement.hasAttribute('data-htmlgpu-fx'))).toBe(false);
       await expect(control(page)).toHaveText('Effects: off');
       await expect(control(page)).toHaveAttribute('aria-pressed', 'false');
       await expect(control(page)).toBeEnabled();
@@ -211,7 +211,7 @@ test.describe('rapid toggling', () => {
       await waitFor(page, finalOn);
       await step(page, 1);
       expect(await page.locator('canvas').count()).toBe(finalOn ? 1 : 0);
-      expect(await page.locator('#fx-page').count()).toBe(finalOn ? 1 : 0);
+      expect(await page.locator('[data-htmlgpu-fx="page"]').count()).toBe(finalOn ? 1 : 0);
       await expect(control(page)).toHaveText(finalOn ? 'Effects: on' : 'Effects: off');
       expect((await state(page)).reason).toBeNull();
       expect(errors).toEqual([]);

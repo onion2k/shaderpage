@@ -7,7 +7,7 @@
 // samples). The ground is dark overall. Content is drawn as the page draws it, under the readability cap: within 6 CSS
 // px of content the light is held to LIGHT_NEAR_MAX, which test/tokens.test.ts reads from here.
 
-// The most light, as a share of the tint added to the ground's colour, within 6 CSS px of content.
+// The most light, as a share of the tint laid on the ground's colour (added on a dark ground, shaded on a light one), within 6 CSS px of content.
 const LIGHT_NEAR_MAX = 0.05;
 // The most light in the open, in the bloom close to a lit tube.
 const LIGHT_FAR_MAX = 0.95;
@@ -86,9 +86,12 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
   let bright = LIGHT_FAR_MAX * u.params[0].x * (1.0 - exp(-strength * 1.5));
   k = max(k, bright * near_tube * smoothstep(7.4, 8.4, dsolid));
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
-  var lit = min(u.ground.rgb * NIGHT + hue * k, vec3f(1.0));
-  // The white-hot centre: the tube's colour pushed to its brightest channel, over the bloom.
-  let hot = mix(core_colour, vec3f(max(core_colour.r, max(core_colour.g, core_colour.b))), 0.7);
+  // It is night on a dark ground. A light ground is not darkened: the tubes shade it as they are, there being no night to lay them on.
+  let night = mix(NIGHT, 1.0, u.ground_mode);
+  var lit = lay(u.ground.rgb * night, hue, k);
+  // The white-hot centre: the tube's colour pushed to its brightest channel, over the bloom. On a light ground the core is the
+  // tube's own colour, since a paler centre would be lost against the ground.
+  let hot = mix(mix(core_colour, vec3f(max(core_colour.r, max(core_colour.g, core_colour.b))), 0.7), core_colour, u.ground_mode);
   lit = mix(lit, hot, core * smoothstep(7.4, 8.4, dsolid));
   return over(c, lit);
 }

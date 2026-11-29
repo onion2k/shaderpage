@@ -700,7 +700,7 @@ test.describe('criterion 10: the interface is plain where it should be', () => {
       expect(fits.bottom).toBeLessThanOrEqual(fits.view);
       if (size.width === 320) expect(fits.scrolls, 'the panel is taller than the room and scrolls').toBe(true);
       const wide = await page.evaluate(() => {
-        const inner = document.querySelector('#fx-page') ?? document.documentElement;
+        const inner = document.querySelector('[data-htmlgpu-fx="page"]') ?? document.documentElement;
         return [
           inner.scrollWidth - inner.clientWidth,
           document.documentElement.scrollWidth - document.documentElement.clientWidth,

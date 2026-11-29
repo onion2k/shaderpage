@@ -3,7 +3,7 @@
 // published on Shadertoy, itself after Joltz0r's; it is run twice, at two sizes and speeds, and the two are summed.
 // Near content the light is held to LIGHT_NEAR_MAX, which test/tokens.test.ts reads from here.
 
-// The most light, as a share of the tint added to the ground's colour, within the halo's reach of content.
+// The most light, as a share of the tint laid on the ground's colour (added on a dark ground, shaded on a light one), within the halo's reach of content.
 const LIGHT_NEAR_MAX = 0.05;
 // The most light in the open, where the net is brightest.
 const LIGHT_FAR_MAX = 0.5;
@@ -43,6 +43,6 @@ fn net(uv: vec2f, time: f32) -> f32 {
   let d = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
   var k = near_content(LIGHT_FAR_MAX * u.params[0].x * n, LIGHT_NEAR_MAX, d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
-  let lit = min(u.ground.rgb + u.tint.rgb * k, vec3f(1.0));
+  let lit = lay(u.ground.rgb, u.tint.rgb, k);
   return over(c, lit);
 }

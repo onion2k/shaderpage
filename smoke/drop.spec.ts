@@ -1,0 +1,1054 @@
+// The drop-in files on pages that are not the brochure (plans/drop-in.md, part 5). Each of the nine files,
+// dist/fx/fx-<id>.js, is loaded by one script tag on a fixture in fixtures/: light.html (white, black text, a fixed
+// header, a sticky aside, cards, a form, an image, a <dialog>, a `window` scroll listener, #section links), dark.html (the
+// same on a dark ground), root.html (data-fx-root), control.html (data-fx-control), gradient.html and two.html.
+//
+// THE FIXTURES' LOADER. One page serves all nine files, so each fixture ends with three lines of inline script that
+// write the tag: `?fx=<id>`, and any `?data-<setting>=<n>` as an attribute of it. What the browser fetches is a classic
+// `<script src="/dist/fx/fx-<id>.js" defer>` and nothing else of the effects'; the first test holds that by the network log.
+//
+// REAL TIME. The drop-in has no stepped clock, so every wait here is for a condition: `window.fx.state()`, a frame the
+// page has drawn, a picture that differs from the plain one. Run after `npm run build:drop` (`npm run drop` builds first).
+// Where a test records what the page does with the effect on (the host-page tests), it holds what happens, and the
+// finding is in the test's name; those are the readme's "what breaks" list, not a wish for what should happen.
+import { expect, test, type Page } from '@playwright/test';
+import { EFFECTS } from '../src/effects/catalog';
+import { FLAKE_BYTES, FLAKES, FLAKES_MAX, FLAKES_MIN } from '../src/effects/snow';
+import { luminanceCap, luminanceFloor, parseHex } from '../test/contrast';
+import { arm, decided, openFx, setUpMs } from './drop-site';
+import { best, BUDGET, round } from './frame-gate';
+import { brightShare, capReport, diff, patchMeans, REMOVALS, shot, slabEdgeReport, type CssRect } from './site';
+
+test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+
+const LIT = ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const;
+
+/** Resolves after `n` animation frames. */
+function frames(page: Page, n: number): Promise<void> {
+  return page.evaluate(async (count) => {
+    for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  }, n);
+}
+
+function rectsOf(page: Page, selector: string): Promise<CssRect[]> {
+  return page.evaluate((sel) => {
+    return Array.from(document.querySelectorAll(sel))
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.bottom > 0 && r.top < innerHeight)
+      .map((r) => ({ x: r.left, y: r.top, width: r.width, height: r.height }));
+  }, selector);
+}
+
+/** The scroll container the wrap makes, and what the page itself scrolls. */
+function container(page: Page) {
+  return {
+    top: () => page.evaluate(() => document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]')?.scrollTop ?? -1),
+    to: (top: number) =>
+      page.evaluate((t) => {
+        const el = document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]');
+        if (el) el.scrollTop = t;
+      }, top),
+  };
+}
+
+const canvases = (page: Page) => page.locator('canvas[data-htmlgpu-fx]').count();
+
+// ------------------------------------------------------------------------------------ criteria 1 and 3: every file
+
+for (const fixture of ['light.html', 'dark.html'] as const) {
+  for (const { id, masked } of EFFECTS) {
+    test(`${fixture} with fx-${id}.js: one request for the file, wrapped, drawing, and set up within 300 ms`, async ({
+      page,
+    }) => {
+      const requests: string[] = [];
+      page.on('request', (r) => {
+        const url = new URL(r.url());
+        if (url.protocol.startsWith('http') && url.pathname !== '/favicon.ico') requests.push(url.pathname);
+      });
+      const { logs, errors } = await openFx(page, fixture, id);
+
+      // Criterion 1: the page, and the one file, and nothing else.
+      expect(requests.filter((p) => !p.startsWith('/@vite') && !p.startsWith('/node_modules'))).toEqual([
+        `/fixtures/${fixture}`,
+        `/dist/fx/fx-${id}.js`,
+      ]);
+
+      // Criterion 3: wrapped, and drawing.
+      expect(await page.evaluate(() => window.fx?.state())).toEqual({
+        effect: id,
+        on: true,
+        running: true,
+        reason: null,
+      });
+      expect(
+        await page.evaluate(() => ({
+          canvases: document.querySelectorAll('canvas[data-htmlgpu-fx="canvas"]').length,
+          html: document.documentElement.getAttribute('data-htmlgpu-fx'),
+          inside: document.querySelector('[data-htmlgpu-fx="page"] h1') !== null,
+        })),
+      ).toEqual({ canvases: 1, html: masked ? 'masked' : 'on', inside: true });
+      // Drawing: the page is seen only through the canvas, so the heading's pixels are the heading's, and not the ground's.
+      const h1 = (await rectsOf(page, 'h1'))[0];
+      const picture = await shot(page);
+      // Ink: the heading's glyphs are far from the ground whatever the effect has laid on it (black on white, or light on dark).
+      const share = await brightShare(page, picture, h1, 1, fixture === 'light.html' ? 100 : 180);
+      const ink = fixture === 'light.html' ? 1 - share : share;
+      // About 0.05 of a wide block is glyphs (measured 0.049 to 0.050 on every effect); a heading not drawn reads 0.
+      expect(ink, `the share of the heading's box that is ink, ${ink}`).toBeGreaterThan(0.03);
+
+      const ms = await setUpMs(page);
+      console.log(`${fixture} ${id}: set-up ${round(ms)} ms from DOMContentLoaded to the first frame`);
+      expect(ms, 'set-up, ms').toBeLessThan(BUDGET.setUp);
+      expect(errors).toEqual([]);
+      expect(logs).toEqual([]);
+    });
+  }
+}
+
+// ------------------------------------------------------------------------------- criterion 4: untouched where it cannot run
+
+test.describe('untouched where it cannot run', () => {
+  const REMOVED = [
+    ...REMOVALS,
+    {
+      piece: 'adapter',
+      script: () => {
+        navigator.gpu.requestAdapter = () => Promise.resolve(null);
+      },
+    },
+  ] as { piece: string; script: () => void }[];
+
+  async function before(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        (window as unknown as { __body: string }).__body = document.body.outerHTML;
+      });
+    });
+  }
+  const unchanged = (page: Page) =>
+    page.evaluate(() => ({
+      same: document.body.outerHTML === (window as unknown as { __body: string }).__body,
+      canvases: document.querySelectorAll('canvas').length,
+      marks:
+        document.querySelectorAll('[data-htmlgpu-fx]').length +
+        (document.documentElement.hasAttribute('data-htmlgpu-fx') ? 1 : 0),
+      sheets: document.adoptedStyleSheets.length,
+    }));
+
+  for (const { piece, script } of REMOVED) {
+    test(`without ${piece}: the body is the same as before, and one line says why`, async ({ page }) => {
+      await page.addInitScript(script);
+      await before(page);
+      const { logs, errors } = await openFx(page, 'light.html', 'snow', { expect: 'decided' });
+      await frames(page, 10);
+      expect(await unchanged(page)).toEqual({ same: true, canvases: 0, marks: 0, sheets: 0 });
+      const state = await page.evaluate(() => window.fx?.state());
+      expect(state?.running).toBe(false);
+      expect(state?.reason ?? '').not.toBe('');
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatch(/^info: \[fx\] Effects are off: [a-z]/);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('with reduced motion on at load: the body is the same, the effect is off, and it is the visitor’s to start', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await before(page);
+    const { logs, errors } = await openFx(page, 'light.html', 'snow', { expect: 'decided' });
+    await frames(page, 10);
+    expect(await unchanged(page)).toEqual({ same: true, canvases: 0, marks: 0, sheets: 0 });
+    expect(await page.evaluate(() => window.fx?.state())).toEqual({
+      effect: 'snow',
+      on: false,
+      running: false,
+      reason: null,
+    });
+    // Nothing is wrong, so nothing is said: the line is for a browser that cannot, and this one can.
+    expect(logs).toEqual([]);
+    // The visitor's own press starts it.
+    await page.evaluate(() => window.fx?.on());
+    expect(await page.evaluate(() => window.fx?.state().running)).toBe(true);
+    expect(await canvases(page)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ criterion 5: root
+
+test.describe('data-fx-root', () => {
+  test('wraps only the main: every node outside it is the same node, and it is clickable only once effects are off', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const root = document.querySelector('main');
+        const outside = Array.from(document.body.querySelectorAll('*')).filter((e) => !root?.contains(e) && e !== root);
+        const w = window as unknown as Record<string, unknown>;
+        w.__outside = outside;
+        w.__attrs = outside.map((e) =>
+          e
+            .getAttributeNames()
+            .map((n) => `${n}=${e.getAttribute(n)}`)
+            .join(' '),
+        );
+        w.__main = root;
+        w.__mainHtml = root?.innerHTML;
+        w.outsideClicks = 0;
+        w.fixedClicks = 0;
+        document.getElementById('outside')?.addEventListener('click', () => (w.outsideClicks as number)++);
+        document.getElementById('outside-fixed')?.addEventListener('click', () => (w.fixedClicks as number)++);
+      });
+    });
+    const { errors } = await openFx(page, 'root.html', 'ripples');
+    const on = await page.evaluate(() => {
+      const w = window as unknown as Record<string, unknown>;
+      const outside = w.__outside as Element[];
+      const root = w.__main as Element;
+      const now = Array.from(document.body.querySelectorAll('*')).filter((e) => !root.contains(e) && e !== root);
+      const added = now
+        .filter((e) => !outside.includes(e))
+        .map((e) => `${e.localName}[${e.getAttribute('data-htmlgpu-fx')}]`);
+      return {
+        everyOutsideNodeStillThere: outside.every((e) => e.isConnected),
+        sameOrder: outside.every((e, i) => now.filter((n) => outside.includes(n))[i] === e),
+        // The attributes of every node outside, as they were (the layout div holds the canvas now, but its own attributes are unchanged).
+        attrs: outside.map((e) =>
+          e
+            .getAttributeNames()
+            .map((n) => `${n}=${e.getAttribute(n)}`)
+            .join(' '),
+        ),
+        was: w.__attrs as string[],
+        added,
+        sameMain: document.querySelector('[data-htmlgpu-fx="page"] main') === root,
+        // The one change inside the root: a fixed element carries the attribute that says it is held in place (src/canvas/pins.ts).
+        mainContent: root.innerHTML.replace(/ data-htmlgpu-fx-pin="\d+"/g, '') === w.__mainHtml,
+        pinned: document.getElementById('inside-fixed')?.hasAttribute('data-htmlgpu-fx-pin'),
+        // What is not the root's, and is wrapped: nothing: the header is still in the body, not in the canvas.
+        headerInCanvas: document.querySelector('[data-htmlgpu-fx="page"] header') !== null,
+        asideInCanvas: document.querySelector('[data-htmlgpu-fx="page"] aside') !== null,
+        htmlMarked: document.documentElement.hasAttribute('data-htmlgpu-fx'),
+        bodyOverflow: getComputedStyle(document.body).overflowY,
+        canvasBox: (() => {
+          const r = document.querySelector('canvas[data-htmlgpu-fx="canvas"]')?.getBoundingClientRect();
+          return r ? [r.x, r.y, r.width, r.height] : null;
+        })(),
+      };
+    });
+    expect(on.everyOutsideNodeStillThere).toBe(true);
+    expect(on.sameOrder).toBe(true);
+    expect(on.attrs).toEqual(on.was);
+    expect(
+      on.added,
+      'nodes outside the root that were not there before: the canvas, and the container the root now sits in',
+    ).toEqual(['canvas[canvas]', 'div[page]']);
+    expect(on.sameMain && on.mainContent).toBe(true);
+    expect(on.pinned).toBe(true);
+    expect([on.headerInCanvas, on.asideInCanvas]).toEqual([false, false]);
+    // What is outside the root is not wholly untouched: `html` is marked, and the body stops scrolling. Held as recorded.
+    expect(on.htmlMarked).toBe(true);
+    expect(on.bodyOverflow).toBe('hidden');
+    // The canvas is the whole window, whatever the root's size (Chris, 2026-11-28).
+    expect(on.canvasBox).toEqual([0, 0, 1280, 800]);
+
+    // The clickable thing outside the root, in the page's flow, is covered by the full-window canvas: a mouse click
+    // reaches the root's content and not the button. Keyboard focus and Enter still reach it. A button that is itself
+    // positioned (the fixed header's) is painted above the canvas and works. This is why the readme says that
+    // anything the visitor must click has to be inside the root.
+    const centre = async (id: string) =>
+      page.evaluate((i) => {
+        const b = document.getElementById(i)?.getBoundingClientRect();
+        if (!b) throw new Error(`no #${i}`);
+        return [b.x + b.width / 2, b.y + b.height / 2] as const;
+      }, id);
+    const clicks = () =>
+      page.evaluate(() => (window as unknown as { outsideClicks: number; fixedClicks: number }).outsideClicks);
+    const fixedClicks = () => page.evaluate(() => (window as unknown as { fixedClicks: number }).fixedClicks);
+    const [ox, oy] = await centre('outside');
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.localName, [ox, oy])).not.toBe('button');
+    await page.mouse.click(ox, oy);
+    await frames(page, 3);
+    expect(await clicks(), 'clicks on the button outside the root, effects on').toBe(0);
+    await page.evaluate(() => document.getElementById('outside')?.focus());
+    await page.keyboard.press('Enter');
+    expect(await clicks(), 'the same button by keyboard, effects on').toBe(1);
+    const [fx, fy] = await centre('outside-fixed');
+    await page.mouse.click(fx, fy);
+    expect(await fixedClicks(), 'clicks on a fixed button outside the root, effects on').toBe(1);
+
+    await page.evaluate(() => window.fx?.off());
+    await page.mouse.click(ox, oy);
+    expect(await clicks(), 'clicks on the button outside the root, effects off').toBe(2);
+    // Off puts everything back: the main is where it was, and nothing is marked.
+    expect(
+      await page.evaluate(() => {
+        const w = window as unknown as Record<string, unknown>;
+        const outside = w.__outside as Element[];
+        const now = Array.from(document.body.querySelectorAll('*')).filter(
+          (e) => !(w.__main as Element).contains(e) && e !== w.__main,
+        );
+        return {
+          same: now.length === outside.length && now.every((e, i) => e === outside[i]),
+          marks: document.querySelectorAll('[data-htmlgpu-fx]').length,
+          html: document.documentElement.hasAttribute('data-htmlgpu-fx'),
+          mainParent: (w.__main as Element).parentElement?.className,
+        };
+      }),
+    ).toEqual({ same: true, marks: 0, html: false, mainParent: 'layout' });
+    expect(errors).toEqual([]);
+  });
+
+  test('a root that matches nothing wraps nothing, and says so', async ({ page }) => {
+    const { logs } = await arm(page);
+    await page.route('**/fixtures/root.html*', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replaceAll('data-fx-root="main"', 'data-fx-root="#nope"');
+      await route.fulfill({ response, body });
+    });
+    await page.goto('/fixtures/root.html?fx=ripples');
+    await decided(page);
+    expect(await canvases(page)).toBe(0);
+    expect(logs).toEqual(['warning: [fx] data-fx-root="#nope" matches nothing; the effect does not start.']);
+  });
+});
+
+// --------------------------------------------------------------------------------------------- criterion 6: the control
+
+test.describe('data-fx-control', () => {
+  async function watchEvents(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+      const w = window as unknown as { events: unknown[] };
+      w.events = [];
+      document.addEventListener('fx:state', (e) => w.events.push((e as CustomEvent).detail));
+    });
+  }
+  const aria = (page: Page) => page.locator('#fx-toggle').getAttribute('aria-pressed');
+
+  test('the page’s own button is hidden until effects can run, then toggles and says so with aria-pressed', async ({
+    page,
+  }) => {
+    await watchEvents(page);
+    const { logs, errors } = await arm(page);
+    await page.goto('/fixtures/control.html?fx=snow');
+    // The button is in the page's HTML hidden, and the script shows it only once effects can run.
+    await page.waitForFunction(() => window.fx?.state().running === true);
+    await page.locator('#fx-toggle:not([hidden])').waitFor();
+    expect(await aria(page)).toBe('true');
+    expect(await page.evaluate(() => document.querySelector('[data-htmlgpu-fx="page"] #fx-toggle') !== null)).toBe(
+      true,
+    );
+
+    // A real press by the mouse, on a control that is drawn in the canvas.
+    await page.locator('#fx-toggle').click();
+    await page.waitForFunction(() => window.fx?.state().on === false && window.fx.state().running === false);
+    expect(await aria(page)).toBe('false');
+    expect(await canvases(page)).toBe(0);
+    await page.locator('#fx-toggle').click();
+    await page.waitForFunction(() => window.fx?.state().running === true);
+    expect(await aria(page)).toBe('true');
+    expect(await canvases(page)).toBe(1);
+
+    // And by keyboard.
+    await page.locator('#fx-toggle').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.fx?.state().on === false);
+    expect(await aria(page)).toBe('false');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.fx?.state().running === true);
+    expect(await aria(page)).toBe('true');
+
+    // window.fx and the event: each change of state is announced with the state that `state()` then gives.
+    await page.evaluate(() => window.fx?.off());
+    expect(await page.evaluate(() => window.fx?.state())).toEqual({
+      effect: 'snow',
+      on: false,
+      running: false,
+      reason: null,
+    });
+    await page.evaluate(() => window.fx?.toggle());
+    expect(await page.evaluate(() => window.fx?.state())).toEqual({
+      effect: 'snow',
+      on: true,
+      running: true,
+      reason: null,
+    });
+    await page.evaluate(() => window.fx?.on());
+    const events = await page.evaluate(() => (window as unknown as { events: unknown[] }).events);
+    expect(events.at(0)).toEqual({ effect: 'snow', on: true, running: true, reason: null });
+    expect(events.at(-1)).toEqual(await page.evaluate(() => window.fx?.state()));
+    // Every one is a change, and there are no repeats.
+    expect(events.length).toBeGreaterThanOrEqual(7);
+    for (let i = 1; i < events.length; i++) expect(JSON.stringify(events[i])).not.toBe(JSON.stringify(events[i - 1]));
+    expect(logs).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('ten quick presses leave one canvas, and nine leave none', async ({ page }) => {
+    const { errors } = await openFx(page, 'control.html', 'caustics');
+    await page.locator('#fx-toggle:not([hidden])').waitFor();
+    await page.evaluate(() => {
+      const b = document.getElementById('fx-toggle');
+      for (let i = 0; i < 10; i++) b?.click();
+    });
+    await page.waitForFunction(
+      () => window.fx?.state().running === true && document.querySelectorAll('canvas[data-htmlgpu-fx]').length === 1,
+    );
+    await frames(page, 5);
+    expect(await canvases(page)).toBe(1);
+    expect(await aria(page)).toBe('true');
+    await page.evaluate(() => {
+      const b = document.getElementById('fx-toggle');
+      for (let i = 0; i < 9; i++) b?.click();
+    });
+    await page.waitForFunction(() => window.fx?.state().on === false && window.fx.state().running === false);
+    await frames(page, 5);
+    expect(await canvases(page)).toBe(0);
+    expect(await aria(page)).toBe('false');
+    expect(errors).toEqual([]);
+  });
+
+  for (const { piece, script } of REMOVALS) {
+    test(`without ${piece}: the button stays hidden, with no aria-pressed`, async ({ page }) => {
+      await page.addInitScript(script);
+      await watchEvents(page);
+      const { logs } = await openFx(page, 'control.html', 'snow', { expect: 'decided' });
+      await frames(page, 10);
+      expect(await page.locator('#fx-toggle').getAttribute('hidden')).not.toBeNull();
+      expect(await aria(page)).toBeNull();
+      expect(await page.locator('#fx-toggle').isVisible()).toBe(false);
+      expect(await page.evaluate(() => window.fx?.state().reason ?? '')).not.toBe('');
+      expect(logs).toHaveLength(1);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------- criterion 7: off
+
+test.describe('off puts the page back', () => {
+  test('five turns leave the node order, scroll place and focus as they were, with one canvas and no listener behind', async ({
+    page,
+  }) => {
+    // A count of the listeners that stand on `window`, `document` and media queries: the ones a wrap would add and might
+    // leave. The page's own scroll listener is among them, and stays.
+    await page.addInitScript(() => {
+      const table = new Map<EventTarget, Map<string, Set<unknown>>>();
+      const track = (t: unknown) =>
+        t === window || t === document || (typeof MediaQueryList !== 'undefined' && t instanceof MediaQueryList);
+      const key = (type: string, o: unknown) =>
+        `${type}:${typeof o === 'object' ? Boolean((o as { capture?: boolean } | null)?.capture) : Boolean(o)}`;
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const add = EventTarget.prototype.addEventListener;
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const remove = EventTarget.prototype.removeEventListener;
+      EventTarget.prototype.addEventListener = function (
+        type: string,
+        fn: EventListenerOrEventListenerObject | null,
+        o?: boolean | AddEventListenerOptions,
+      ) {
+        if (track(this) && fn && !(typeof o === 'object' && o.once)) {
+          const m = table.get(this) ?? new Map<string, Set<unknown>>();
+          table.set(this, m);
+          const s = m.get(key(type, o)) ?? new Set<unknown>();
+          m.set(key(type, o), s);
+          s.add(fn);
+          // A listener added with an AbortSignal (as the wrap's are) goes when the signal aborts.
+          if (typeof o === 'object' && o.signal) o.signal.addEventListener('abort', () => s.delete(fn), { once: true });
+        }
+        return add.call(this, type, fn, o);
+      };
+      EventTarget.prototype.removeEventListener = function (
+        type: string,
+        fn: EventListenerOrEventListenerObject | null,
+        o?: boolean | EventListenerOptions,
+      ) {
+        table.get(this)?.get(key(type, o))?.delete(fn);
+        return remove.call(this, type, fn, o);
+      };
+      (window as unknown as { listeners: () => number }).listeners = () => {
+        let n = 0;
+        table.forEach((m) => m.forEach((s) => (n += s.size)));
+        return n;
+      };
+    });
+    const { errors } = await openFx(page, 'light.html', 'caustics');
+    const listeners = () => page.evaluate(() => (window as unknown as { listeners: () => number }).listeners());
+    const standingOn = await listeners();
+
+    await page.evaluate(() => window.fx?.off());
+    await page.evaluate(() => {
+      window.scrollTo(0, 400);
+      document.getElementById('name')?.focus();
+      (window as unknown as { before: Node[] }).before = Array.from(document.body.childNodes);
+    });
+    const standingOff = await listeners();
+
+    const onCounts: number[] = [];
+    const offCounts: number[] = [];
+    for (let turn = 1; turn <= 5; turn++) {
+      await page.evaluate(() => window.fx?.on());
+      expect(await canvases(page), `canvases on turn ${turn}`).toBe(1);
+      // The wrap's sheet, and the one that holds the fixed header in place (made once an element is pinned).
+      expect(await page.evaluate(() => document.adoptedStyleSheets.length), `style sheets on turn ${turn}`).toBe(2);
+      if (turn === 1) {
+        // Carried in: the scroll place is the container's, and the focus is still on the field.
+        expect(await container(page).top()).toBe(400);
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe('name');
+      }
+      const on = await listeners();
+      onCounts.push(on);
+      expect(on, `listeners standing, on, turn ${turn}`).toBe(standingOn);
+      await page.evaluate(() => window.fx?.off());
+      expect(await canvases(page), `canvases off turn ${turn}`).toBe(0);
+      const off = await listeners();
+      offCounts.push(off);
+      expect(off, `listeners standing, off, turn ${turn}`).toBe(standingOff);
+    }
+    console.log(
+      `listeners: ${standingOn} on at the start, ${standingOff} off, ${onCounts.join(', ')} on and ${offCounts.join(', ')} off in turns 1 to 5`,
+    );
+    const after = await page.evaluate(() => {
+      const before = (window as unknown as { before: Node[] }).before;
+      const now = Array.from(document.body.childNodes);
+      return {
+        same: now.length === before.length && now.every((n, i) => n === before[i]),
+        scroll: window.scrollY,
+        focused: document.activeElement?.id,
+        marks: document.querySelectorAll('[data-htmlgpu-fx]').length,
+        html: document.documentElement.hasAttribute('data-htmlgpu-fx'),
+        sheets: document.adoptedStyleSheets.length,
+      };
+    });
+    expect(after).toEqual({ same: true, scroll: 400, focused: 'name', marks: 0, html: false, sheets: 0 });
+    expect(errors).toEqual([]);
+  });
+});
+
+// ----------------------------------------------------------------------------------------------- criterion 8: settings
+
+test.describe('settings attributes', () => {
+  /** The flakes a snow file made, read from the size of the buffer it gave the GPU (the drop-in has no test API). */
+  async function flakeBuffers(page: Page, query: string): Promise<{ sizes: number[]; warnings: string[] }> {
+    await page.addInitScript(() => {
+      const w = window as unknown as { buffers: number[] };
+      w.buffers = [];
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const create = GPUDevice.prototype.createBuffer;
+      GPUDevice.prototype.createBuffer = function (descriptor: GPUBufferDescriptor) {
+        w.buffers.push(descriptor.size);
+        return create.call(this, descriptor);
+      };
+    });
+    const { logs } = await arm(page);
+    const warnings: string[] = [];
+    page.on('console', (m) => {
+      if (m.type() === 'warning') warnings.push(m.text());
+    });
+    await page.goto(`/fixtures/light.html?fx=snow${query}`);
+    await page.waitForFunction(() => window.fx?.state().running === true);
+    await frames(page, 5);
+    expect(logs.filter((l) => l.startsWith('error'))).toEqual([]);
+    return { sizes: await page.evaluate(() => (window as unknown as { buffers: number[] }).buffers), warnings };
+  }
+
+  test('with no attribute the flakes are the default, a valid value changes them, and a value out of range is clamped', async ({
+    page,
+    browser,
+  }) => {
+    // At 1280 by 800 the count is the setting itself.
+    const none = await flakeBuffers(page, '');
+    expect(none.sizes).toContain(FLAKES * FLAKE_BYTES);
+    expect(none.warnings).toEqual([]);
+
+    const cases: [string, number][] = [
+      ['&data-flakes=900', 900],
+      ['&data-flakes=99999', FLAKES_MAX],
+      ['&data-flakes=-5', FLAKES_MIN],
+      ['&data-flakes=1234', 1200],
+    ];
+    for (const [query, count] of cases) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const fresh = await context.newPage();
+      const made = await flakeBuffers(fresh, query);
+      expect(made.sizes, `${query}: a buffer of ${count} flakes`).toContain(count * FLAKE_BYTES);
+      if (count !== FLAKES) expect(made.sizes, `${query}: and not the default's`).not.toContain(FLAKES * FLAKE_BYTES);
+      expect(made.warnings, query).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('an unknown name warns once and changes nothing, and so does a value that is not a number', async ({
+    page,
+    browser,
+  }) => {
+    const unknown = await flakeBuffers(page, '&data-wobble=3');
+    expect(unknown.sizes).toContain(FLAKES * FLAKE_BYTES);
+    expect(unknown.warnings).toEqual(['[fx] fx-snow.js has no setting called data-wobble; it is ignored.']);
+    expect(unknown.warnings).toHaveLength(1);
+
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const text = await context.newPage();
+    const nan = await flakeBuffers(text, '&data-flakes=lots');
+    expect(nan.sizes).toContain(FLAKES * FLAKE_BYTES);
+    expect(nan.warnings).toEqual(['[fx] data-flakes="lots" is not a number; it is ignored.']);
+    await context.close();
+  });
+});
+
+// -------------------------------------------------------------------------------------------- criterion 9: ground and light
+
+test.describe('the lit effects, through the drop-in files, on a light and a dark ground', () => {
+  test.use({ deviceScaleFactor: 2 });
+  const view: CssRect[] = [{ x: 0, y: 0, width: 1280, height: 800 }];
+
+  const grounds = {
+    'light.html': {
+      ground: [255, 255, 255] as [number, number, number],
+      floor: true,
+      text: luminanceFloor('#000000', 7),
+      slab: luminanceFloor('#000000', 3),
+    },
+    'dark.html': {
+      ground: [...parseHex('#0f1a24')] as [number, number, number],
+      floor: false,
+      text: luminanceCap('#f2efe6', 7),
+      slab: luminanceCap('#d8dee6', 3),
+    },
+  } as const;
+
+  for (const fixture of ['light.html', 'dark.html'] as const) {
+    for (const id of LIT) {
+      test(`${fixture} with ${id}: changes the ground, keeps text at 7:1 within 5 px and a slab's edge at 3:1`, async ({
+        page,
+      }) => {
+        test.setTimeout(150_000);
+        const g = grounds[fixture];
+        // The plain picture is the same page at rest in the canvas: Ripples, with nothing pressed. A page in the canvas
+        // is laid out a little differently from the plain page (see the host-page tests), so the plain page is not the
+        // comparison; the page in the canvas is.
+        await openFx(page, fixture, 'ripples');
+        await frames(page, 5);
+        const plain = await shot(page);
+
+        await page.goto(`/fixtures/${fixture}?fx=${id}`);
+        await page.waitForFunction(() => window.fx?.state().running === true && window.__first !== undefined);
+        // Godrays' light is at the pointer, and a pointer over a card is behind a slab: put it on open ground.
+        await page.mouse.move(1100, 650);
+        const stir = async () => {
+          if (id === 'smoke' || id === 'water') {
+            for (let i = 0; i < 6; i++) await page.mouse.move(300 + i * 90, 150 + (i % 2) * 60);
+          }
+          await frames(page, 20);
+        };
+
+        // Wait for the effect to show: a picture that differs from the plain one by enough.
+        let lit = await shot(page);
+        let d = await diff(page, plain, lit);
+        const changed = () => (g.floor ? d.maxDelta >= 8 : d.count > 2000);
+        for (let attempt = 0; attempt < 40 && !changed(); attempt++) {
+          await stir();
+          lit = await shot(page);
+          d = await diff(page, plain, lit);
+        }
+        expect(changed(), `the ground changed: ${d.maxDelta} levels at most, ${d.count} pixels`).toBe(true);
+
+        // Then held to the contrast, as drawn, over several pictures of the moving effect.
+        // The blocks the page draws edges for: cards, the field and buttons, and the aside and header with their borders.
+        const slabs = await rectsOf(page, '.card, input, button, aside, header');
+        let worstText = g.floor ? 1 : 0;
+        let worstEdge = g.floor ? 1 : 0;
+        let overText = 0;
+        let overEdge = 0;
+        let checked = 0;
+        let checkedEdge = 0;
+        let biggest = d.maxDelta;
+        for (let sample = 0; sample < 4; sample++) {
+          if (sample > 0) {
+            await stir();
+            lit = await shot(page);
+            biggest = Math.max(biggest, (await diff(page, plain, lit)).maxDelta);
+          }
+          const r = await capReport(page, plain, lit, {
+            rects: view,
+            scale: 2,
+            ground: g.ground,
+            cap: g.text,
+            reach: 5,
+            slabs,
+            floor: g.floor,
+          });
+          const e = await slabEdgeReport(page, plain, lit, {
+            slabs,
+            scale: 2,
+            ground: g.ground,
+            cap: g.slab,
+            reach: 2,
+            floor: g.floor,
+          });
+          overText += r.over;
+          overEdge += e.over;
+          checked = Math.min(sample === 0 ? Infinity : checked, r.checked);
+          checkedEdge = Math.min(sample === 0 ? Infinity : checkedEdge, e.checked);
+          worstText = g.floor ? Math.min(worstText, r.worst) : Math.max(worstText, r.worst);
+          worstEdge = g.floor ? Math.min(worstEdge, e.worst) : Math.max(worstEdge, e.worst);
+        }
+        console.log(
+          `${fixture} ${id}: largest change ${biggest} levels; near text ${checked} pixels checked, ${g.floor ? 'darkest' : 'brightest'} ${worstText.toFixed(4)} (${g.floor ? 'floor' : 'cap'} ${g.text.toFixed(4)}); beside a slab ${checkedEdge} checked, ${worstEdge.toFixed(4)} (${g.slab.toFixed(4)})`,
+        );
+        expect(checked, 'ground pixels near text that were checked').toBeGreaterThan(2000);
+        // On a dark ground Godrays keeps the exemption Chris gave it (2026-11-28): its light is at the mouse, and not
+        // dimmed beside text. On a light ground it is capped as the others are.
+        if (fixture === 'dark.html' && id === 'godrays')
+          expect(overText, 'the exemption: light let through beside text').toBeGreaterThan(0);
+        else
+          expect(
+            overText,
+            `pixels near text past the 7:1 limit ${g.text.toFixed(4)} (worst ${worstText.toFixed(4)})`,
+          ).toBe(0);
+        expect(checkedEdge, 'ground pixels beside a slab that were checked').toBeGreaterThan(200);
+        expect(
+          overEdge,
+          `pixels beside a slab past the 3:1 limit ${g.slab.toFixed(4)} (worst ${worstEdge.toFixed(4)})`,
+        ).toBe(0);
+      });
+    }
+  }
+});
+
+// ------------------------------------------------------------------------------------------ criterion 10: gradient ground
+
+test.describe('a gradient on the body', () => {
+  for (const { id, masked, label } of EFFECTS) {
+    if (masked) {
+      test(`${id} does not start, and says why once`, async ({ page }) => {
+        const { logs, errors } = await openFx(page, 'gradient.html', id, { expect: 'decided' });
+        await frames(page, 10);
+        const state = await page.evaluate(() => window.fx?.state());
+        expect(state?.running).toBe(false);
+        expect(state?.reason).toMatch(/image or gradient/);
+        expect(await canvases(page)).toBe(0);
+        expect(await page.locator('[data-htmlgpu-fx]').count()).toBe(0);
+        expect(logs).toEqual([
+          `info: [fx] ${label} needs a plain background colour; this page has a gradient or image behind it.`,
+        ]);
+        expect(errors).toEqual([]);
+      });
+    } else {
+      test(`${id} runs: it draws the page's own pixels`, async ({ page }) => {
+        const { logs, errors } = await openFx(page, 'gradient.html', id);
+        expect(await page.evaluate(() => window.fx?.state())).toEqual({
+          effect: id,
+          on: true,
+          running: true,
+          reason: null,
+        });
+        expect(await canvases(page)).toBe(1);
+        expect(logs).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+});
+
+// ------------------------------------------------------------------------------------------------ criterion 11: two files
+
+test.describe('two drop-in scripts', () => {
+  test('the second does nothing and warns', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+    const { logs, errors } = await openFx(page, 'two.html', 'ripples', { query: '&fx2=snow' });
+    await frames(page, 10);
+    // Both files were fetched (the page asked for them), and only the first ran.
+    expect(requests).toContain('/dist/fx/fx-ripples.js');
+    expect(requests).toContain('/dist/fx/fx-snow.js');
+    expect(await page.evaluate(() => window.fx?.effect)).toBe('ripples');
+    expect(await page.evaluate(() => window.fx?.state())).toEqual({
+      effect: 'ripples',
+      on: true,
+      running: true,
+      reason: null,
+    });
+    expect(await canvases(page)).toBe(1);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toBe('warning: [fx] An effect is already running on this page; fx-snow.js does nothing.');
+    expect(errors).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------------------------------ criterion 12: the host page
+
+test.describe('what a page loses when the effect is on, recorded (the readme’s "what breaks")', () => {
+  /** Where things are on light.html, in the view. */
+  const places = (page: Page) =>
+    page.evaluate(() => {
+      const top = (s: string) => Math.round(document.querySelector(s)?.getBoundingClientRect().top ?? Number.NaN);
+      return {
+        header: top('header'),
+        aside: top('#aside'),
+        headerPosition: getComputedStyle(document.querySelector('header') as Element).position,
+        scrollY: window.scrollY,
+        scrollEvents: (window as unknown as { scrollEvents: number }).scrollEvents,
+      };
+    });
+
+  async function scrollBy(page: Page, y: number): Promise<void> {
+    await page.mouse.move(400, 400);
+    await page.mouse.wheel(0, y);
+    await page.waitForFunction(
+      (want) => (document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]')?.scrollTop ?? 0) >= want,
+      y,
+    );
+    await frames(page, 3);
+  }
+
+  /** The fixed header's top, and the page's scroll, read in one animation frame. */
+  const headerTop = (page: Page) =>
+    page.evaluate(() => Math.round(document.querySelector('header')?.getBoundingClientRect().top ?? Number.NaN));
+
+  test('a fixed header stays pinned to the view, as on the plain page', async ({ page }) => {
+    await openFx(page, 'light.html', 'ripples');
+    expect((await places(page)).headerPosition).toBe('fixed');
+    await scrollBy(page, 600);
+    expect((await places(page)).headerPosition).toBe('fixed');
+    // The container is its containing block, so it is held in place by cancelling the scroll (the CSS `translate`).
+    expect(Math.abs(await headerTop(page))).toBeLessThanOrEqual(1);
+    for (const at of [1, 350, 1700, 0]) {
+      await container(page).to(at);
+      await frames(page, 2);
+      expect(Math.abs(await headerTop(page)), `at ${at}`).toBeLessThanOrEqual(1);
+    }
+    // The page's own transform is not touched: only `translate` is.
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('header') as Element).transform)).toBe(
+      'none',
+    );
+
+    await page.evaluate(() => window.fx?.off());
+    // Unwrapped, nothing of it is left on the header.
+    expect(
+      await page.evaluate(() => {
+        const h = document.querySelector('header') as HTMLElement;
+        return [h.getAttributeNames().filter((n) => n.startsWith('data-htmlgpu')), getComputedStyle(h).translate];
+      }),
+    ).toEqual([[], 'none']);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await frames(page, 3);
+    expect((await places(page)).header).toBe(0);
+  });
+
+  test('a fixed header is held at the top in every frame of a wheel scroll', async ({ page }) => {
+    await openFx(page, 'light.html', 'ripples');
+    await page.mouse.move(400, 400);
+    await page.evaluate(() => {
+      const seen: { top: number; scroll: number }[] = [];
+      (window as unknown as { seen: typeof seen }).seen = seen;
+      const el = document.querySelector('[data-htmlgpu-fx="page"]') as HTMLElement;
+      const tick = () => {
+        seen.push({
+          top: document.querySelector('header')?.getBoundingClientRect().top ?? Number.NaN,
+          scroll: el.scrollTop,
+        });
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.wheel(0, 90);
+      await frames(page, 2);
+    }
+    await page.waitForFunction(
+      () => (document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]')?.scrollTop ?? 0) >= 700,
+    );
+    const seen = await page.evaluate(() => (window as unknown as { seen: { top: number; scroll: number }[] }).seen);
+    expect(new Set(seen.map((s) => Math.round(s.scroll))).size, 'frames at different places').toBeGreaterThan(3);
+    for (const s of seen) expect(Math.abs(s.top), `at scroll ${s.scroll}`).toBeLessThanOrEqual(1);
+  });
+
+  test('a sticky aside still sticks', async ({ page }) => {
+    await openFx(page, 'light.html', 'ripples');
+    const at = (await places(page)).aside;
+    await scrollBy(page, 600);
+    expect((await places(page)).aside).toBe(at);
+    expect(at).toBe(80);
+  });
+
+  test('a scroll listener on window stops firing, and window.scrollY stays 0, because the page scrolls inside the canvas', async ({
+    page,
+  }) => {
+    await openFx(page, 'light.html', 'ripples');
+    await scrollBy(page, 600);
+    const on = await places(page);
+    expect([on.scrollEvents, on.scrollY]).toEqual([0, 0]);
+    // Even asked to, the window does not scroll.
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await frames(page, 3);
+    expect((await places(page)).scrollY).toBe(0);
+    expect(await container(page).top()).toBe(600);
+
+    await page.evaluate(() => window.fx?.off());
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.waitForFunction(() => (window as unknown as { scrollEvents: number }).scrollEvents > 0);
+    expect((await places(page)).scrollY).toBe(500);
+  });
+
+  test('a <dialog> opened with showModal() is drawn, with its backdrop, and its buttons work', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openFx(page, 'light.html', 'ripples');
+    await container(page).to(700);
+    await frames(page, 3);
+    await page.locator('#open-dialog').click();
+    expect(await page.evaluate(() => (document.getElementById('dialog') as HTMLDialogElement).open)).toBe(true);
+    expect(await page.evaluate(() => document.querySelector(':modal')?.id)).toBe('dialog');
+    await frames(page, 5);
+    const dialog = (await rectsOf(page, '#dialog'))[0];
+    const picture = await shot(page);
+    // Drawn: inside, white; and the backdrop dims the white page around it (the browser's own, which is not white).
+    const [inside, backdrop] = await patchMeans(
+      page,
+      picture,
+      [
+        [dialog.x + 6, dialog.y + 6],
+        [640, 700],
+      ],
+      2,
+      1,
+    );
+    expect(inside, 'inside the dialog').toBeGreaterThan(250);
+    expect(backdrop, 'the backdrop beside it').toBeLessThan(245);
+    // Used: its close button, clicked by the mouse, closes it.
+    await page.locator('#close-dialog').click();
+    expect(await page.evaluate(() => (document.getElementById('dialog') as HTMLDialogElement).open)).toBe(false);
+  });
+
+  test('a #section link scrolls the page to the section', async ({ page }) => {
+    await openFx(page, 'light.html', 'ripples');
+    await page.locator('header a[href="#s3"]').click();
+    await page.waitForFunction(
+      () => (document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]')?.scrollTop ?? 0) > 1000,
+    );
+    const s3 = await page.evaluate(() =>
+      Math.round(document.getElementById('s3')?.getBoundingClientRect().top ?? Number.NaN),
+    );
+    // The section is at the top of the view (give or take a pixel of rounding), the address has the hash, and the window did not move.
+    expect(Math.abs(s3)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => location.hash)).toBe('#s3');
+    expect((await places(page)).scrollY).toBe(0);
+  });
+
+  test('an address with #s3 on load opens the page at the section', async ({ page }) => {
+    await openFx(page, 'light.html', 'ripples', { query: '#s3' });
+    await page.waitForFunction(
+      () => (document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]')?.scrollTop ?? 0) > 1000,
+    );
+    const s3 = await page.evaluate(() =>
+      Math.round(document.getElementById('s3')?.getBoundingClientRect().top ?? Number.NaN),
+    );
+    expect(Math.abs(s3)).toBeLessThanOrEqual(1);
+  });
+
+  test('body’s margin and padding are carried, so the content sits where the plain page puts it; `body > x` rules no longer match', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openFx(page, 'light.html', 'ripples');
+    await page.evaluate(() => window.fx?.off());
+    await page.addStyleTag({
+      content:
+        'body { margin: 24px; border-left: 6px solid #000; } @media (max-width: 900px) { body { margin: 10px 30px; padding-top: 40px; } }',
+    });
+    const measure = () =>
+      page.evaluate(() => {
+        const h1 = document.querySelector('h1')?.getBoundingClientRect();
+        const end = document.getElementById('end')?.getBoundingClientRect();
+        return {
+          x: h1?.x ?? Number.NaN,
+          y: h1?.y ?? Number.NaN,
+          width: h1?.width ?? Number.NaN,
+          footerRule: getComputedStyle(document.querySelector('footer') as Element).borderTopWidth,
+          childSelector: document.querySelectorAll('body > header, body > .layout, body > footer').length,
+          endX: end?.x ?? Number.NaN,
+        };
+      });
+    const near = (a: number, b: number, what: string) => expect(Math.abs(a - b), what).toBeLessThanOrEqual(1);
+    const plain = await measure();
+    // Plain: 24 (margin) + 6 (border) + 24 (the layout's own padding) from the left; 24 + 72 from the top.
+    expect(plain).toMatchObject({ footerRule: '1px', childSelector: 3 });
+    near(plain.x, 54, 'plain x');
+    expect(plain.y).toBeGreaterThan(90);
+    await page.evaluate(() => window.fx?.on());
+    const wrapped = await measure();
+    near(wrapped.x, plain.x, 'x');
+    near(wrapped.y, plain.y, 'y');
+    near(wrapped.width, plain.width, 'width');
+    // The one known limit: a rule that says `body > footer` no longer matches, because the footer's parent is the wrapper.
+    expect(wrapped.footerRule).toBe('0px');
+    expect(wrapped.childSelector).toBe(0);
+    // A media query that changes them is followed on resize.
+    await page.evaluate(() => window.fx?.off());
+    await page.setViewportSize({ width: 800, height: 800 });
+    const narrow = await measure();
+    near(narrow.x, 30 + 6 + 24, 'narrow plain x');
+    await page.evaluate(() => window.fx?.on());
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.setViewportSize({ width: 800, height: 800 });
+    await frames(page, 5);
+    const narrowOn = await measure();
+    near(narrowOn.x, narrow.x, 'narrow x');
+    near(narrowOn.y, narrow.y, 'narrow y');
+    // Off puts them back.
+    await page.evaluate(() => window.fx?.off());
+    expect(await measure()).toEqual(narrow);
+  });
+
+  test('a fixed element inside data-fx-root stays pinned too, and the one outside it was never moved', async ({
+    page,
+  }) => {
+    await openFx(page, 'root.html', 'ripples');
+    const top = () =>
+      page.evaluate(() => ({
+        inside: Math.round(document.getElementById('inside-fixed')?.getBoundingClientRect().top ?? Number.NaN),
+        outside: Math.round(document.getElementById('outside-fixed')?.getBoundingClientRect().top ?? Number.NaN),
+      }));
+    const plain = await top();
+    expect(plain.inside).toBe(100);
+    for (const at of [200, 900, 0]) {
+      await container(page).to(at);
+      await frames(page, 2);
+      const now = await top();
+      expect(Math.abs(now.inside - 100), `inside at ${at}`).toBeLessThanOrEqual(1);
+      expect(now.outside, `outside at ${at}`).toBe(plain.outside);
+    }
+  });
+});
+
+// A page that changes a style every frame: held to the frame gate's budget, by its method (smoke/frame-gate.ts), at
+// 2560 by 1600. The change moves the aside's opacity and offset on every animation frame, so the page's observer finds
+// the root changed each time and measures and uploads each frame.
+test.describe('a page that changes a style every frame', () => {
+  test.use({ viewport: { width: 2560, height: 1600 }, deviceScaleFactor: 1 });
+  for (const id of ['ripples', 'caustics'] as const) {
+    test(`${id}: frame gaps while the page restyles an element every frame`, async ({ page }) => {
+      const { errors } = await openFx(page, 'light.html', id);
+      await page.evaluate(() => {
+        const aside = document.getElementById('aside') as HTMLElement;
+        let i = 0;
+        const tick = () => {
+          i++;
+          aside.style.opacity = String(0.85 + 0.15 * Math.abs(Math.sin(i / 17)));
+          aside.style.transform = `translateX(${i % 5}px)`;
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      await frames(page, 30);
+      const still = await best(page, false);
+      const scrolled = await best(page, true);
+      console.log(`restyled every frame ${JSON.stringify({ id, still, scrolling: scrolled })}`);
+      expect(errors).toEqual([]);
+      expect(still.median, `${id} still: median gap`).toBeLessThanOrEqual(BUDGET.medianGap);
+      expect(still.p95, `${id} still: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
+      expect(scrolled.median, `${id} scrolling: median gap`).toBeLessThanOrEqual(BUDGET.medianGap);
+      expect(scrolled.p95, `${id} scrolling: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
+    });
+  }
+});

@@ -4,6 +4,7 @@
 // shader reads the wrong floats.
 import { MAX_BOXES, MAX_TUBES, MAX_WEBS, type BoxValue } from './boxes';
 import type { Colour } from './colour';
+import { groundMode } from './ground-mode';
 import { MAX_RIPPLES, type Ripple } from './ripples';
 
 /** Float offsets, matching `struct U` in common.wgsl. */
@@ -17,6 +18,8 @@ export const FRAME = 8;
 export const BOX_COUNT = 9;
 export const PAGE = 10; // vec2f: the page's scroll offset, CSS pixels
 export const LIGHT = 12; // vec2f
+/** 0 for a dark ground, 1 for a light one (ground-mode.ts): in the padding before the ground. */
+export const GROUND_MODE = 14;
 export const GROUND = 16; // vec4f
 export const TINT = 20; // vec4f
 export const RIPPLES = 24;
@@ -122,7 +125,9 @@ export function packUniforms(target: Float32Array, values: UniformValues): void 
   target[PAGE + 1] = values.page?.y ?? 0;
   target[LIGHT] = values.light?.x ?? 0.5;
   target[LIGHT + 1] = values.light?.y ?? 0.15;
-  colour(target, GROUND, values.ground ?? { r: 0, g: 0, b: 0, a: 1 });
+  const ground = values.ground ?? { r: 0, g: 0, b: 0, a: 1 };
+  colour(target, GROUND, ground);
+  target[GROUND_MODE] = groundMode(ground);
   colour(target, TINT, values.tint ?? { r: 0, g: 0, b: 0, a: 0 });
   for (let i = 0; i < count; i++) {
     const ripple = values.ripples[i];

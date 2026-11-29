@@ -7,40 +7,21 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EFFECTS } from '../src/effects/catalog';
 import { TINTS } from '../src/effects/tints';
-import { addLight, contrast, luminance, luminanceCap, mixLight, parseHex } from './contrast';
+import { colourLiterals, colourTokens } from './css-helpers';
+import {
+  addLight,
+  contrast,
+  luminance,
+  luminanceCap,
+  luminanceFloor,
+  mixLight,
+  parseHex,
+  shadeLight,
+} from './contrast';
+import { LIGHT_TINTS } from '../src/fx/tints';
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
-
-/** Custom properties of the tokens file that are colours, by name (`--ground` is `ground`), with `var()` followed. */
-export function colourTokens(css: string): Map<string, string> {
-  const raw = new Map<string, string>();
-  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/--([\w-]+)\s*:\s*([^;}]+)[;}]/g)) {
-    raw.set(m[1], m[2].trim());
-  }
-  const out = new Map<string, string>();
-  for (const [name, value] of raw) {
-    let v = value;
-    for (let hops = 0; hops < 5; hops++) {
-      const ref = /^var\(\s*--([\w-]+)\s*\)$/.exec(v);
-      if (!ref) break;
-      v = raw.get(ref[1]) ?? v;
-    }
-    if (/^#[0-9a-f]{6}$/i.test(v)) out.set(name, v);
-  }
-  return out;
-}
-
-/** A colour written out in a file other than the tokens: hex, a colour function or a named colour. */
-export function colourLiterals(source: string): string[] {
-  const named =
-    'white|black|red|green|blue|yellow|orange|purple|pink|gray|grey|silver|navy|teal|aqua|lime|maroon|olive|fuchsia|brown|gold|cyan|magenta|beige|ivory|tan|coral|salmon|crimson|indigo|violet';
-  const re = new RegExp(
-    `#[0-9a-f]{3,8}\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\\(|(?:^|[\\s:,(])(?:${named})(?=[\\s;,)!}]|$)`,
-    'gi',
-  );
-  return [...source.matchAll(re)].map((m) => m[0].trim());
-}
 
 const tokens = colourTokens(read('src/styles/tokens.css'));
 
@@ -196,7 +177,8 @@ describe('the light an effect lays on the ground stays readable near content (cr
 
   it('is not applied by Godrays, whose shadows come from the page itself and not from the blurred outline', () => {
     const wgsl = read('src/effects/godrays.wgsl');
-    expect(wgsl).not.toMatch(/near_content\(/);
+    // Only on a light ground (Chris, 2026-11-28): there its shade is held near content, and on a dark one nothing is.
+    expect(wgsl).toMatch(/if \(u\.ground_mode > 0\.5\) \{\s*k = near_content\(/);
     expect(wgsl).not.toMatch(/occupancy\(/);
     expect(wgsl).toMatch(/letter\(textureSampleLevel\(halo,/);
     expect(wgsl).toMatch(/fn letter\(d: f32\) -> f32 \{\s*return 1\.0 - smoothstep\(0\.0, 1\.0, d\);/);
@@ -294,7 +276,12 @@ describe('a brightness setting at its highest is still held by the caps (plans/e
   // which stay as consts and are applied last: so that a higher setting brightens open ground and no further beside text
   // or a slab. The shader's own order is held here; the picture is held by smoke/settings.spec.ts at the highest values.
   const caught: [string, string, RegExp][] = [
-    ['godrays', 'slab', /near_slab\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
+    [
+      'godrays',
+      'content',
+      /var k = LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x[^;]*;\s*if \(u\.ground_mode > 0\.5\) \{\s*k = near_content\(k, LIGHT_NEAR_MAX/,
+    ],
+    ['godrays', 'slab', /near_slab\(\s*k,\s*SLAB_NEAR_MAX/],
     ['neon', 'content', /near_content\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
     ['neon', 'slab', /near_slab\(\s*k,\s*SLAB_NEAR_MAX/],
     ['caustics', 'content', /near_content\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
@@ -331,5 +318,77 @@ describe('a brightness setting at its highest is still held by the caps (plans/e
     const { SETTINGS } = await import('../src/effects/settings');
     const max = (id: 'godrays' | 'neon' | 'caustics') => SETTINGS[id].find((s) => s.name === 'brightness')?.max;
     expect([max('godrays'), max('neon'), max('caustics')]).toEqual([1.5, 1, 1.5]);
+  });
+});
+
+describe('on a light ground the lit effects shade it, and the same caps hold the shade (plans/drop-in.md, part 3)', () => {
+  // The brochure's caps are worked out from its own tokens. On a host page the text and the slabs are the page's, so what
+  // is held here is the common case the light fixture is: near-black ink (#111111) on white, 7:1 as text and 3:1 as the
+  // edge of a dark slab, with the light set's tints. A host page with paler text or a darker border is the page's own
+  // (the readme says so).
+  const white = parseHex('#ffffff');
+  const INK = '#111111';
+  const textFloor = luminanceFloor(INK, TEXT);
+  const slabFloor = luminanceFloor(INK, EDGE);
+  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics'] as const;
+  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics'] as const;
+  const laidOn: Record<string, 'shade' | 'mix'> = {
+    godrays: 'shade',
+    neon: 'shade',
+    caustics: 'shade',
+    smoke: 'mix',
+    water: 'mix',
+  };
+  const constant = (file: string, name: string): number => {
+    const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
+    if (!found) throw new Error(`${file} does not declare const ${name}`);
+    return parseFloat(found[1]);
+  };
+  const tintsOf = (id: (typeof lit)[number]) => {
+    const t = TINTS[id];
+    return [t?.tint, t?.tint2]
+      .filter((n): n is string => n !== undefined)
+      .map((n) => [n, parseHex(LIGHT_TINTS[n])] as const);
+  };
+  const laid = (id: (typeof lit)[number], colour: ReturnType<typeof parseHex>, k: number) =>
+    laidOn[id] === 'shade' ? shadeLight(white, colour, k) : mixLight(white, colour, k);
+
+  it('has a floor below white, so that there is room to shade', () => {
+    expect(textFloor).toBeLessThan(luminance(white));
+    expect(slabFloor).toBeLessThan(textFloor);
+  });
+
+  it.each(NEAR_HELD)('%s: the most it shades within the halo of content keeps ink at 7:1', (id) => {
+    const near = constant(`src/effects/${id}.wgsl`, 'LIGHT_NEAR_MAX');
+    for (const [name, colour] of tintsOf(id)) {
+      expect(luminance(laid(id, colour, near)), `${id}: --${name} at ${near}`).toBeGreaterThanOrEqual(textFloor);
+    }
+  });
+
+  it.each(lit)('%s: the most it shades within 2 CSS px of a slab keeps a dark slab at 3:1', (id) => {
+    const k = constant(`src/effects/${id}.wgsl`, 'SLAB_NEAR_MAX');
+    for (const [name, colour] of tintsOf(id)) {
+      expect(luminance(laid(id, colour, k)), `${id}: --${name} at ${k}`).toBeGreaterThanOrEqual(slabFloor);
+    }
+  });
+
+  it('would catch a shade that was too deep: the far maximum of Neon breaks the text floor', () => {
+    const far = constant('src/effects/neon.wgsl', 'LIGHT_FAR_MAX');
+    expect(luminance(shadeLight(white, parseHex(LIGHT_TINTS['neon-warm']), far))).toBeLessThan(textFloor);
+  });
+
+  it.each(['godrays', 'caustics', 'neon'] as const)(
+    '%s: the shader lays its light through `lay`, which shades on a light ground',
+    (id) => {
+      expect(read(`src/effects/${id}.wgsl`)).toMatch(/lay\(/);
+      expect(read(`src/effects/${id}.wgsl`)).not.toMatch(/min\(u\.ground\.rgb/);
+    },
+  );
+
+  it('common.wgsl: `lay` adds on a dark ground and takes (1 - tint) times the light from a light one', () => {
+    const wgsl = read('src/effects/common.wgsl');
+    expect(wgsl).toMatch(/fn lay\(/);
+    expect(wgsl).toMatch(/u\.ground_mode/);
+    expect(wgsl).toMatch(/max\(base - \(vec3f\(1\.0\) - tint\) \* k, vec3f\(0\.0\)\)/);
   });
 });

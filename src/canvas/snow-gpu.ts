@@ -17,10 +17,12 @@ import {
   snowGrid,
   type SnowPlan,
 } from '../effects/snow';
-import { snowFlakesSource, snowStepSource } from '../effects/sources';
+import snowFlakesSource from '../effects/snow-flakes.wgsl?raw';
+import snowStepSource from '../effects/snow-step.wgsl?raw';
 import {
   cached,
   computePipeline,
+  ensureSolid,
   createSolid,
   type Built,
   type SimEnv,
@@ -56,6 +58,8 @@ export const snowKit: SimKit = {
   layout,
 
   async build(env): Promise<Built> {
+    const noSolid = await ensureSolid(env);
+    if (noSolid) return { error: noSolid };
     const stepped = await env.compile(snowStepSource);
     if (stepped.error) return { error: `snow's step ${stepped.error}` };
     const drawn = await env.compile(snowFlakesSource);

@@ -3,10 +3,11 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects) and `plans/effect-settings.md` (each effect's settings in the menu); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect; building); they say what was built and why.
 
-Updated on 2026-11-28 after the effect settings were built (`plans/effect-settings.md`). Where a thing does
-not exist, this file says so: read it as "not yet", not as "not wanted". The guardrails kit is not installed; the
+Updated on 2026-11-29 after part 6 of the drop-in plan (`plans/drop-in.md`: one script file per effect, for any page; the
+brochure is built on the same core). Where a thing does not exist, this file says so: read it as "not yet", not as
+"not wanted". The guardrails kit is not installed; the
 rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held to, and
 `~/.claude/rules/websites.md` is read when the site's files are (WCAG 2.2 AAA less 3.1.3 to 3.1.6).
 
@@ -15,10 +16,14 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
 - `npm run dev`: Vite on port 5182 (strict, so a clash fails rather than moving).
 - `npm run check:quick`: Prettier check, `tsc` for `src/` and for the tooling, ESLint (type-aware), then Vitest.
   It is the pre-commit hook (`.githooks/pre-commit`, wired by `npm install` through `prepare`).
-- `npm run check`: the quick check, then `build`, then `smoke` (which includes the perf and look specs). About 5.5 s
-  for the quick check and 5 min 30 s for the whole (547 unit and 281 smoke tests), on this Mac.
+- `npm run check`: the quick check, then `build`, then `smoke` (which includes the perf, look and drop-in specs). About
+  6 s for the quick check and 9 min for the whole (703 unit and 380 smoke tests), on this Mac.
 - Each on its own: `format` / `format:check`, `typecheck`, `lint`, `test` (Vitest, `test/**/*.test.ts`), `build`
-  (typecheck, then Vite), `preview`.
+  (typecheck, Vite, then `build:drop`), `preview`.
+- `npm run build:drop`: the nine drop-in files, `dist/fx/fx-<id>.js`, and `fx/README.md` copied to `dist/fx/README.md`
+  (`tools/build-drop.ts`). `npm run drop`: builds, then runs the drop-in specs (`drop-files`, `drop`, `host`, `light`).
+  `drop:update` builds and writes the `drop` key of `smoke/perf-baseline.json` (`DROP_UPDATE=1`, `drop-files.spec.ts`);
+  `perf:update` keeps that key as it was.
 - `npm run smoke`: every Playwright spec in `smoke/`, against the Vite dev server on 5182. `look` runs the look spec;
   `look:update` writes its pictures; `perf` builds, then runs the perf spec; `perf:update` builds and writes
   `smoke/perf-baseline.json` (`PERF_UPDATE=1`). Only run an update when the change is meant to move the pictures or
@@ -33,18 +38,59 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   footer (docs link, Sources), all inside `<div id="site">`, the node that moves into the canvas. The words are `plans/shader-brochure-words.md`; `[n]` links go to `#source-n`.
 - `src/styles/tokens.css`: every colour, the font stack, the sizes, said once. `src/styles/site.css`: layout and
   look; it holds no colour literal. Both are linked from `index.html`, so they apply with script off.
-- `src/hello.ts`: `reply(name)`, the form's words (pure). `src/main.ts`: the one place that touches the DOM and wires
-  everything: reveals the form, decides support, wraps and unwraps, owns the listeners, the counts and the control's
-  three states (on and off as one toggle with `aria-pressed`, and unavailable, disabled with a note), the effect
-  chosen and the one drawn, and the per-effect set-up (timers, simulation steps from the clock). The control's
-  click, the system's reduced-motion setting and `site.effects()` all go through one `request(on)`, which keeps what is
-  wanted, and one loop carries it out a step at a time, so a press during a wrap never starts a second wrap. Choosing
-  an effect goes through one `choose(id)`, which builds it with the page still in the canvas and keeps the one before it
-  drawing until it is ready. Two more files touch the DOM beside `main.ts`, each in one job only: `src/menu.ts` (the
+- `src/hello.ts`: `reply(name)`, the form's words (pure). `src/main.ts`: the brochure and nothing more: reveals the form,
+  owns the effects control (three states: on and off as one toggle with `aria-pressed`, and unavailable, disabled with
+  a note) and its note, the menu and the settings panel, the `?test` / `?test=live` wiring of `window.site` and
+  `?test&break=`. It builds the registry of the nine modules and calls `mount` (`src/fx/`, below), handing it the
+  brochure's `measure.ts`, its token reading (`--ground` and `TINTS`) and `onState`, which it turns into the control's
+  words and the menu's choice. Two more files touch the DOM beside `main.ts`, each in one job only: `src/menu.ts` (the
   effect menu's button, panel and radios, made from the catalog, and the chosen effect's settings under them, made from
   `settings.ts`: a range and its value in words for each, and Reset; beside the radios from 48rem wide; arrows, Escape
-  and outside click; what a choice or a setting does is `main.ts`'s, through one `setSetting`, which keeps each
-  effect's values for the visit and saves nothing) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
+  and outside click; what a choice or a setting does is the core's, through `choose` and one `setSetting`, which keeps
+  each effect's values for the visit and saves nothing) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
+- `src/fx/`: the generic effect core, which knows no page and no effect by name. `mount.ts`: `mount({ root, modules,
+measure, ground, tints, clock, stepped, onState, first, sources })` returns the controller (`start`, `on`/`off`/`toggle`
+  as the visitor's own press, `request(on)`, `choose(id)`, `setSetting`, `settings`, `state`, `hooks(id)`, `destroy`,
+  and the reads the test API needs). It holds the support check, wrap and unwrap, the renderer, the loop and the frame
+  decision, ripples, scroll, pointer, resize, device loss, reduced motion (`preference.ts`), each effect's settings, and
+  the `request(on)` and `choose(id)` loops: the control's click, the system's reduced-motion setting and
+  `site.effects()` all go through `request`, which keeps what is wanted, and one loop carries it out a step at a time,
+  so a press during a wrap never starts a second wrap; `choose` builds the effect with the page still in the canvas and
+  keeps the one before it drawing until it is ready. `module.ts`: `EffectModule` = `{ info, source(), kit?, setup(ctx) }`,
+  where `setup` returns the optional hooks the core calls (`reset`, `remeasure`, `clear`, `uniforms`, `simulate`, the
+  four pointer hooks, and `hold`, `tubes`, `webs` for the test API). `effects/<id>.ts`: one module per effect, each
+  importing only its own `.wgsl` (and, for snow, smoke and water, its GPU kit), so that a bundle of one module carries
+  one effect: held by `test/fx-isolation.test.ts`, which builds each module on its own and reads the output for the
+  other eight's shader text. The core's `ground()` returns `{ colour, blocked }` and is read before the page is wrapped; a
+  `blocked` reason (a background image or gradient) refuses every masked effect (`failed`, so the menu shows it, and one
+  `console.info` line), and where the first effect is one, nothing starts. A `MutationObserver` on the wrapped root
+  (subtree, `childList`, `class` and `style`) measures again at most once an animation frame, and asks for a paint only
+  where the blocks moved; it is closed with the session, and cannot see the canvas, container, `html` or style, which are
+  outside the root. The generic path: `ground.ts` (`readGround(root)`: computed `background-color` of the root and its
+  ancestors laid over white, `decideGround` pure), `tints.ts` (`DEFAULT_TINTS`, held equal to `tokens.css` by
+  `test/fx-tints.test.ts`; `--fx-<name>` on the root overrides; rain is the root's `color`; `decideTints` pure),
+  `measure-generic.ts` (`measureGeneric(ground)`: reads facts, `classify` pure; `h1`-`h6`, controls, `hr` and wide
+  borders, and cards by background or border at 48 by 48 or more; `[data-fx-solid]` adds, `[data-fx-ignore]` leaves out
+  the element and what is inside it; at most 5000 elements read) and `generic.ts` (`genericReaders(root)`: the three as
+  `mount`'s options). `fixtures/minimal.html` imports `mount` and the readers directly, for `smoke/host.spec.ts`. The
+  console's lines are said where they are made, each in the `[fx] …` shape of `plans/drop-in-words.md` ("In the
+  console"): `plainGroundLine` (`ground.ts`, printed by `mount` once, for the first masked effect refused) and
+  `badTintLine` (`tints.ts`); `GROUND_BLOCKED` is the same refusal's words for the menu and `state().reason`.
+- `src/drop/`: the drop-in files. `entry.ts`: `start(module)` reads its own script tag, waits for the document, mounts
+  the core with `genericReaders` and the one module, and makes `window.fx` (`on`, `off`, `toggle`, `state`) and the
+  `fx:state` event; it drives the page's own toggle (`data-fx-control`: `hidden` off once effects can run, `aria-pressed`)
+  and adds no button. `decide.ts`: what it decides, pure and unit-tested (`decideStart`, `parseAttributes`: `data-<setting>`
+  held to the range and step of `SETTINGS`, an unknown or non-numeric one warned of and ignored; `controlView`; and the
+  console lines `effectsOffLine`, `alreadyRunningLine`, `rootLine`). `<id>.ts` (nine): each calls `start` with its one
+  `fx/effects/<id>` module, and is the entry of one built file. No test API, no dynamic import, no other request.
+- `tools/build-drop.ts`: one Vite library build for each effect (`iife`, WGSL stripped as the app's is), written to
+  `dist/fx/fx-<id>.js`, then `fx/README.md` copied beside them. `fx/README.md`: the readme for a page's author; its words
+  are `plans/drop-in-words.md`, agreed by Chris, and every figure in it (settings, ranges, `--fx-*` names, sizes) was read
+  from the code by hand, not by a test. `test/drop-checks.ts` (+ its test) reads a built file for what must not be in it.
+- `fixtures/`: seven host pages, plain HTML with one script tag chosen by `?fx=<id>` (and `&fx2=` for a second):
+  `light.html` (white, a fixed header, a sticky aside, cards, a form, long), `dark.html` (the same on the brochure's
+  dark), `root.html` (`data-fx-root`, with a fixed element inside and one outside), `control.html` (`data-fx-control`),
+  `gradient.html` (a gradient on `body`), `two.html` (two scripts), and `minimal.html` (the core with no drop-in file).
 - `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the nine effects, their labels, and which
   are ambient, masked and brighten the ground: said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
   `preference.ts` (what the effects state should be from the reduced-motion setting and whether the visitor has used the
@@ -57,22 +103,38 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   `tints.ts` (which tokens each effect is handed), `light.ts` (the godray light: at the mouse, drifting with no pointer; the neon flicker), `webs.ts` (the
   cobwebs' tearing and regrowth), `sim.ts` (what the three simulations share: fixed steps from the clock, the page's move
   in whole cells, a pointer path as points), `snow.ts` (the flakes a view holds and how they start, the fixed steps, the page's move in CSS pixels, the brush, the pointer's velocity, and the wind: `windAt(x, y, t)`, `gustAt`, `gustLevel`, `breezeAt`, `pointerWind`), `smoke.ts`, `water.ts` (each simulation's script side),
-  `sources.ts` (each effect's WGSL, joined behind the shared file). The shaders: `common.wgsl` (the shared struct, the
+  `sources.ts` (the shared file joined in front of a shader, `withCommon`, and the halo's text: no effect's own shader, which its module imports). The shaders: `common.wgsl` (the shared struct, the
   mask, the hash, the cap helpers; joined in front of each), `ripples.wgsl`, `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
   `smoke.wgsl`, `water.wgsl`, `neon.wgsl`, `caustics.wgsl`, `rain.wgsl`, `halo.wgsl` (the distance field of the
   content mask, by jump flooding, made on each upload for an effect that brightens the ground), `solid.wgsl` (a
   simulation's solid grid) `snow-flakes.wgsl` (snow's instanced flake quads, shaded and stretched along their velocity, and their glints, into an RGBA layer: coverage, coverage times shade, glint) and the compute files `snow-step.wgsl` (the flakes' rules, with `wind_at` written again from `windAt`, held equal by `test/snow.test.ts`; `--snow-glint` is snow's `tint2`), `smoke-step.wgsl`, `water-step.wgsl`. Comments stay in
   the source; the build strips them (see Vite, below).
 - `src/canvas/`: `support.ts` (what the browser has), `sizing.ts` (grid size), `wrap.ts` (page into the drawable
-  canvas and back, carrying scroll and focus; `html.in-canvas`, canvas `#fx`, scroll container `#fx-page`),
-  `renderer.ts` (adapter, device, a pipeline for each effect built the first time it is chosen, texture, halo, upload,
-  draw; counts nothing), `field.ts` (the distance field's constants; pure), `sim-gpu.ts` (what the three simulations'
-  GPU modules share: their interface, the solid grid), `snow-gpu.ts`, `smoke-gpu.ts`, `water-gpu.ts` (each one's
+  canvas and back, carrying scroll and focus; its styles are a constructed stylesheet in `document.adoptedStyleSheets`
+  (`wrap-style.ts`: `WRAP_CSS`, no colour literal, and the attribute `FX_ATTR` = `data-htmlgpu-fx`, which is the only name
+  a host page could meet), not an inline `<style>`, so a Content-Security-Policy that forbids inline styles does not stop
+  it, and it is taken out on unwrap: `html[data-htmlgpu-fx]` is `on` or `masked`, the canvas is
+  `canvas[data-htmlgpu-fx=canvas]` and the scroll container `[data-htmlgpu-fx=page]`, whose ground is an inline style from
+  the colour `mount` was handed, taken away by the masked state; a given root is wrapped in place, and `document.body`
+  (the default root) cannot be, so its children but for running `<script>` elements are moved into a new
+  `[data-htmlgpu-fx=root]` element, and put back before the script each stood in front of, in order, on unwrap; for that
+  wrapper `carryBodyBox` copies `body`'s margin, padding and border, and again on resize, writing only what differs),
+  `pins.ts` (holds each `position: fixed` element in place while the page is in the canvas: found by computed position
+  when wrapped and where the page changes; its scroll is cancelled by a CSS `translate` held in a rule of its own
+  constructed stylesheet, changed on the container's scroll, and never written to the element's `style`; made only when
+  the first is pinned; one inside an ancestor that makes its own containing block is left alone; `test/pins.test.ts` holds
+  the pure parts),
+  `renderer.ts` (adapter, device, a pipeline for each effect it is handed as modules, built the first time it is chosen,
+  texture, halo, upload, draw; counts nothing and imports no effect), `field.ts` (the distance field's constants; pure), `sim-gpu.ts` (what the three simulations'
+  GPU modules share: their interface, the solid grid, which the first kit to build makes through `ensureSolid`), `snow-gpu.ts`, `smoke-gpu.ts`, `water-gpu.ts` (each one's
   textures, buffers and compute passes), `drawable.d.ts` (types the browser has and `lib.dom` lacks). `src/clock.ts`: real or stepped time. `src/test-api.ts`: `window.site`.
   `src/env.d.ts`: WebGPU and Vite client types.
 - `src/timings.ts`: the bounded record (last 600) of script ms in the `paint` handler and the loop's tick, and
   `perFrame` which sorts it into animation frames. `smoke/perf.spec.ts` (+ `test/perf-judging.ts`, the centiles and
-  `judge`, with unit tests), `smoke/look-scenes.ts` (the look scenes, said once), `smoke/rest.spec.ts` (`expectRest`), `smoke/frames.spec.ts` (the per-effect frame gate).
+  `judge`, with unit tests), `smoke/look-scenes.ts` (the look scenes, said once), `smoke/rest.spec.ts` (`expectRest`), `smoke/frames.spec.ts` (the per-effect frame gate, for the brochure and for the drop-in
+  files), `smoke/frame-gate.ts` (its method, shared: 120 frames, best of five windows), `smoke/drop-site.ts` (opens a
+  fixture with one of the nine files, watches the `[fx]` lines of the console, reads set-up time from the page's own
+  `DOMContentLoaded`), `smoke/drop.spec.ts`, `smoke/drop-files.spec.ts` and `smoke/light.spec.ts` (below).
 - `vite.config.ts` and `tools/wgsl-minify.ts`: a Vite plugin serves each `.wgsl?raw` import with its comments and spare
   whitespace stripped, in the dev server and the build alike (so the smoke tests draw what ships). It keeps every token
   and every space that two tokens need; `test/wgsl-minify.test.ts` holds that by reading each shader's tokens before and
@@ -145,6 +207,17 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 - Resize, zoom or ratio change makes snow, smoke and water again at the new grid size, so their state is lost; the
   blocks are measured again (held for blocks and for the pool's size; the loss is not tested).
 - A press, a sweep or a drag on touch tears webs, brushes snow, stirs smoke and pours water: no touch test.
+- A host page (`smoke/host.spec.ts`, `fixtures/minimal.html`): `body` as the root wraps and unwraps to the same nodes in
+  the same order with scroll and focus (held, with five turns); a gradient ground refuses the masked effects, and
+  Ripples runs (held); a node added to the root is measured (held). Not tried: a root whose ground is a `color()` or
+  `oklch()` value (it is refused, with the reason).
+- The drop-in files on the fixtures (`smoke/drop.spec.ts`, held for each of the nine unless said): off and on again puts
+  the page back; a browser missing a feature leaves the page untouched with one `[fx]` line; `data-fx-root` (a selector
+  that matches nothing wraps nothing and says so); `data-fx-control` (shown only once effects can run, `aria-pressed`,
+  events); settings by attribute (clamped; an unknown name or a value that is not a number is warned of and ignored); a
+  light and a dark ground (the lit effects); a gradient ground; a second script does nothing and says so; the host page:
+  a fixed header held at 0 in every frame of a wheel scroll, `body`'s box as the plain page puts it, a fixed element inside
+  `data-fx-root`; a page that changes a style every frame (measured again every frame, and inside the frame gate).
 - Widths 1280, 390 and 320 (held for overflow and by pictures at 320 and 1280), and 200% zoom (held for overflow
   at 640 by 400 only).
 
@@ -156,7 +229,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   its slab-edge cap read from its `.wgsl` file, and that each brightness setting is multiplied in before those caps; and no colour literal in `site.css` or `index.html`),
   criterion 13 (`test/motion.test.ts`: no animation, transition, keyframes or smooth scrolling outside a
   `prefers-reduced-motion: no-preference` block, in `src/styles/*.css` and any `<style>`), criterion 14 and the
-  effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens). The effects plan's unit
+  effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens), `test/fx-isolation.test.ts` (a bundle of one effect module holds that effect's shaders and none of the other eight's). The effects plan's unit
   tests: `catalog`, `boxes`, `colour`, `light`, `webs`, `sim`, `snow`, `smoke`, `water`, `rain`, `field`, and each
   shader's struct against the shared layout (`wgsl-layout.test.ts`).
 - **Smoke** (`smoke/plain.spec.ts`): criterion 1, the plain page with script off; and the form with script on.
@@ -184,6 +257,16 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   320; the menu open with Snow's settings at 320 and 1280; snow and water at 390. `maxDiffPixels: 0` and `threshold: 0`: ten fresh loads of each
   scene moved 0 pixels (measurement in the spec's header). This Mac's Chrome, GPU and fonts only. A change meant to
   move them: `npm run look:update`, then look at each.
+- **Drop-in** (`npm run drop`; the plan's criteria 1 to 13): `smoke/drop-files.spec.ts` reads each built file as text (one
+  classic script, no dynamic import, none of another effect's shaders, no test API, under 30,000 gzip bytes
+  (`test/drop-checks.ts`), and within the baseline's `drop` key plus 10%, raw and gzip); `smoke/drop.spec.ts` drives the
+  fixtures as above; `smoke/light.spec.ts` holds the lit effects on a white page (the ground changed by at least 8 levels,
+  text at 7:1 and a slab's edge at 3:1 as drawn); `smoke/host.spec.ts` is the core with no drop-in file. The `test/` side
+  holds the pure parts: `drop-decide`, `drop-checks`, `pins`, `fx-ground`, `fx-ground-mode`, `fx-tints`,
+  `fx-wrap-style`, `fx-measure`, `fx-isolation`.
+- **Drop-in frame gate** (`smoke/frames.spec.ts`, second half): each of the nine files on `fixtures/light.html` at 2560 by
+  1600, held to the same gate as the brochure's (median gap at most 17.5 ms, 95th centile at most 25 ms, set-up under
+  300 ms from `DOMContentLoaded`), best of up to five windows.
 - **Perf** (`smoke/perf.spec.ts`, baseline `smoke/perf-baseline.json`, judging `test/perf-judging.ts`): three scenes
   at 1280x800, ratio 2, `?test=live`, warmed up, 120 animation frames: wheel scrolling, eight shockwaves, both.
   Held two ways. Budget, absolute: median script work per frame under 4 ms (measured 0.1 to 0.3). Baseline, both ways:
@@ -191,9 +274,10 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   tolerance and the 12-run wobble that chose it are written in the spec's header. The time figures are coarse
   (`performance.now()` reads in 0.1 ms steps): the gate sees a doubling, not a 10% slip. Download of a first visit
   (HTML, CSS, JS of `dist/`; raw 130,710 and gzip 43,251 bytes since the settings, 123,071 and 40,705 before them;
-  111,923 and 37,024 after the effects with the WGSL stripped; 29,892 and 11,544 before the effects, and 151,751 and 50,326 with the effects before the strip): not over the baseline plus
-  10%, written in the baseline file. The effects plan holds the total under 60 kB gzipped before any is split out; it
-  is at 43. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
+  111,923 and 37,024 after the effects with the WGSL stripped; 29,892 and 11,544 before the effects, and 151,751 and 50,326 with the effects before the strip; 140,238 and 47,337 since the drop-in, which put `pins.ts` and the
+  console lines in the brochure's bundle): not over the baseline plus 10%, written in the baseline file. The effects plan
+  holds the total under 60 kB gzipped before any is split out; it is at 47. The baseline's `drop` key holds each drop-in
+  file on its own the same way (raw and gzip, plus 10%); built on 2026-11-29, in gzipped bytes: ripples 17,936, godrays 18,221, cobwebs 20,640, snow 25,725, smoke 24,133, water 23,943, neon 19,398, caustics 18,001, rain 18,555 (raw 45,496 to 69,728). Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
   the frame gate above, which times frames and not script.
 - `npm run build` runs `tsc` then Vite; the build links the stylesheets and bundles `main.ts`.
 
@@ -240,6 +324,28 @@ says the figure before and after.
   not dimmed beside text, and its shadows are cast by the page's own pixels, not the blurred outline: a visitor sets
   how bright the ground beside the text is by where they put the mouse. Only the slab edges (3:1) are still held, and
   the smoke test holds that the light does reach the ground beside text, so the exemption is seen.
+- **On a host page the window does not scroll** (`smoke/drop.spec.ts`, criterion 12; the readme says so to the page's
+  author). While an effect is on, the page scrolls inside the canvas: `window.scrollY` stays 0, `window.scrollTo` does
+  nothing and a scroll listener on `window` does not fire. `body > x` selectors stop matching, since the content is in a
+  wrapper. `body`'s margin, padding and border are carried to the wrapper; its `display` (flex, grid), `width` and
+  position are not. A `translate` a page's own script sets on a pinned (fixed) element later is overridden until the
+  effect is off. A plain button outside `data-fx-root` can be reached by keyboard and not clicked by mouse, since the
+  canvas covers the window: it has to be inside the root or positioned. A fixed element inside an ancestor that has its own
+  containing block (transform, filter, contain) is not pinned; a class change on an ancestor that makes a descendant fixed
+  is not seen until the descendant itself changes.
+- **Contrast as drawn is the host page's, and the light set is checked only on the fixtures.** The 7:1 and 3:1 holds are
+  measured for black text on white (`light.html`), this site's own dark page (`dark.html`) and the brochure. A host with
+  paler text or borders can be brought below its own contrast by a light or a shade; the readme says to check with the
+  effect running. The light set of tints is held to 3:1 against white and nowhere else.
+- **The drop-in heading check is 3% ink.** `smoke/drop.spec.ts` asks that more than 0.03 of the first heading's box is
+  ink (it was higher; a wide block measures about 0.05 and a heading not drawn reads 0). It shows the heading is drawn,
+  not that it is readable (that is `light.spec.ts`).
+- **No drop-in look pictures.** The drop-in files run on the real clock and take no test API, so what they
+  draw is not deterministic: they are held by what is measured and not by a picture. The brochure's pictures are unchanged by the drop-in work (0
+  pixels).
+- **The brochure's download is close to its budget.** The brochure carries `pins.ts` and the console lines but uses pins
+  only on a page with a fixed element, so they are loaded and unused there: 47,337 gzip bytes against a budget of 47,577, 240 to spare, and 140,238 raw against 143,781. Raising the budget is Chris's call, and moving
+  `pins.ts` out of the brochure's bundle is not done.
 - **Rain moves pixels.** It bends the page beneath its drops by up to 6 CSS px, so text under a drop is displaced, and it
   is the one effect that criterion 5 (content left alone) does not hold.
 - **Simulation state is lost on resize.** Snow, smoke and water are made again at the new grid size (and when their

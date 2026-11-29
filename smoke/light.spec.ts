@@ -1,0 +1,122 @@
+// plans/drop-in.md, part 3: the lit effects on a light ground. fixtures/minimal.html?light&held is a white page with
+// black text, a card, a field and a rule, wrapped by the core (not the brochure) with the clock held. Each lit effect
+// must change the ground somewhere in the view by at least 8 levels (so that it is seen, not merely not broken), and
+// the ground within 5 CSS px of the text must still hold the text at 7:1 as drawn, measured over the view as
+// smoke/effects.spec.ts's criterion 6 does; beside the card, the dark slab's edge at 3:1. The ground is shaded, so the
+// caps are floors here, and the helpers are the same ones with `floor` set.
+import { expect, test, type Page } from '@playwright/test';
+import { luminanceFloor } from '../test/contrast';
+import { capReport, choose, diff, settle, shot, slabEdgeReport, step, type CssRect } from './site';
+
+test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+
+const INK = '#000000';
+const TEXT_FLOOR = luminanceFloor(INK, 7);
+// The card has a black 1 px border: its edge, against the ground beside it, must keep 3:1.
+const SLAB_FLOOR = luminanceFloor(INK, 3);
+
+async function openLight(page: Page): Promise<void> {
+  await page.goto('/fixtures/minimal.html?light&held');
+  await page.waitForFunction(() => Reflect.has(window, 'fxm') && Reflect.has(window, 'site'));
+  await page.evaluate(() => (window as unknown as { fxm: { start(): Promise<void> } }).fxm.start());
+  await page.waitForFunction(() => (window.site?.state().uploads ?? 0) >= 1);
+  await settle(page);
+}
+
+function rectsOf(page: Page, selector: string): Promise<CssRect[]> {
+  return page.evaluate((sel) => {
+    return Array.from(document.querySelectorAll(sel))
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.bottom > 0 && r.top < innerHeight)
+      .map((r) => ({ x: r.left, y: r.top, width: r.width, height: r.height }));
+  }, selector);
+}
+
+const holds: Record<string, [number, number] | undefined> = {
+  godrays: [444, 200],
+  neon: [1, 1],
+  smoke: undefined,
+  caustics: undefined,
+  water: undefined,
+};
+const seconds: Record<string, number> = { godrays: 3, neon: 3, smoke: 4, caustics: 3, water: 10 };
+
+for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const) {
+  test(`${id} on a light ground: changes the ground by at least 8 levels, and holds text at 7:1 and the card's edge at 3:1`, async ({
+    page,
+  }) => {
+    await openLight(page);
+    await choose(page, 'ripples');
+    await step(page, 1);
+    const plain = await shot(page);
+    await choose(page, id);
+    const hold = holds[id];
+    if (hold) await page.evaluate(([x, y]) => window.site?.light(x, y), hold);
+    await step(page, seconds[id]);
+    const lit = await shot(page);
+
+    const d = await diff(page, plain, lit);
+    const view: CssRect[] = [{ x: 0, y: 0, width: 1280, height: 800 }];
+    const slabs = await rectsOf(page, '.card, input, button');
+    const r = await capReport(page, plain, lit, {
+      rects: view,
+      scale: 2,
+      ground: [255, 255, 255],
+      cap: TEXT_FLOOR,
+      reach: 5,
+      slabs,
+      floor: true,
+    });
+    const edge = await slabEdgeReport(page, plain, lit, {
+      slabs,
+      scale: 2,
+      ground: [255, 255, 255],
+      cap: SLAB_FLOOR,
+      reach: 2,
+      floor: true,
+    });
+    // The figures, for the report.
+    console.log(
+      `light ${id}: max change ${d.maxDelta} levels, ${d.count} pixels changed; near text ${r.checked} pixels checked, darkest luminance ${r.worst.toFixed(4)} (floor ${TEXT_FLOOR.toFixed(4)}); beside the card ${edge.checked} checked, darkest ${edge.worst.toFixed(4)} (floor ${SLAB_FLOOR.toFixed(4)})`,
+    );
+    expect(d.maxDelta, 'the largest change to any pixel, in levels').toBeGreaterThanOrEqual(8);
+    expect(r.checked, 'ground pixels near text that were checked').toBeGreaterThan(2000);
+    // Godrays is capped near text on a light ground (Chris, 2026-11-28), as the other lit effects are; on a dark one it
+    // keeps his exemption (smoke/effects.spec.ts).
+    expect(
+      r.over,
+      `pixels near text darker than the 7:1 floor ${TEXT_FLOOR.toFixed(4)} (darkest ${r.worst.toFixed(4)})`,
+    ).toBe(0);
+    expect(edge.checked, 'ground pixels beside a slab that were checked').toBeGreaterThan(200);
+    expect(
+      edge.over,
+      `pixels beside a slab under the 3:1 floor ${SLAB_FLOOR.toFixed(4)} (darkest ${edge.worst.toFixed(4)})`,
+    ).toBe(0);
+  });
+}
+
+test('the content mask carries over to a light page: black text seeds the distance field, open white ground does not', async ({
+  page,
+}) => {
+  await openLight(page);
+  await choose(page, 'caustics');
+  await step(page, 1);
+  // The h1's box: some point along its middle line is on a glyph (distance 0 to the nearest solid pixel), and a patch of
+  // ground well clear of every block is as far as the field reaches. Read from the texture, so the thresholds
+  // (SOLID_FAR_LOW and SOLID_FAR_HIGH in common.wgsl) are what is held, as the page draws it.
+  const h1 = (await rectsOf(page, 'h1'))[0];
+  const along: [number, number][] = [];
+  for (let x = h1.x; x < h1.x + 120; x += 2) along.push([x, h1.y + h1.height / 2]);
+  const onText = await page.evaluate((p) => window.site?.halo(p, 'text'), along);
+  expect(Math.min(...(onText ?? [99])), 'the nearest the field gets to the heading').toBeLessThan(1);
+  const blocks = await page.evaluate(() => window.site?.blocks() ?? []);
+  const open = [1100, 700] as [number, number];
+  expect(
+    blocks.every(
+      (k) => open[0] < k.x - 60 || open[0] > k.x + k.width + 60 || open[1] < k.y - 60 || open[1] > k.y + k.height + 60,
+    ),
+    'the patch is clear of every block',
+  ).toBe(true);
+  const [far] = (await page.evaluate((p) => window.site?.halo(p, 'text'), [open])) ?? [0];
+  expect(far, 'the field over open ground').toBeGreaterThanOrEqual(47);
+});

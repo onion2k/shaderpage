@@ -151,7 +151,7 @@ test.describe('criterion 1: the menu', () => {
       expect(box?.x).toBeGreaterThanOrEqual(0);
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width);
       const wide = await page.evaluate(() => {
-        const inner = document.querySelector('#fx-page') ?? document.documentElement;
+        const inner = document.querySelector('[data-htmlgpu-fx="page"]') ?? document.documentElement;
         return [
           inner.scrollWidth - inner.clientWidth,
           document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -257,10 +257,10 @@ test.describe('criterion 2: choosing an effect swaps the shader in place', () =>
     await scrollTo(page, 600);
     await step(page, 1);
     await page.locator('#name').focus();
-    const at = await page.evaluate(() => document.querySelector('#fx-page')?.scrollTop ?? -1);
+    const at = await page.evaluate(() => document.querySelector('[data-htmlgpu-fx="page"]')?.scrollTop ?? -1);
     await choose(page, 'smoke');
     await choose(page, 'water');
-    expect(await page.evaluate(() => document.querySelector('#fx-page')?.scrollTop)).toBeCloseTo(at, 0);
+    expect(await page.evaluate(() => document.querySelector('[data-htmlgpu-fx="page"]')?.scrollTop)).toBeCloseTo(at, 0);
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('name');
   });
 
@@ -405,9 +405,9 @@ test.describe('criterion 13: every effect compiles', () => {
       expect(s.wrapped).toBe(true);
       // A masked effect draws the ground itself, so the container has none of its own; the others keep it.
       const ground = await page.evaluate(
-        () => getComputedStyle(document.querySelector('#fx-page') as Element).backgroundColor,
+        () => getComputedStyle(document.querySelector('[data-htmlgpu-fx="page"]') as Element).backgroundColor,
       );
-      expect(await page.evaluate(() => document.documentElement.classList.contains('fx-masked'))).toBe(
+      expect(await page.evaluate(() => document.documentElement.getAttribute('data-htmlgpu-fx') === 'masked')).toBe(
         effectInfo(e.id).masked,
       );
       expect(ground === 'rgba(0, 0, 0, 0)', `container background is ${ground}`).toBe(effectInfo(e.id).masked);
@@ -441,7 +441,7 @@ test.describe('criterion 14: effects can still be turned off', () => {
     await step(page, 1);
     await control(page).evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
     const before = await tops(page);
-    const at = await page.evaluate(() => document.querySelector('#fx-page')?.scrollTop ?? 0);
+    const at = await page.evaluate(() => document.querySelector('[data-htmlgpu-fx="page"]')?.scrollTop ?? 0);
     for (const key of ['Enter', 'Enter']) {
       await page.keyboard.press(key);
       await page.waitForFunction(() => document.querySelector('#effects')?.getAttribute('aria-pressed') !== null);
@@ -453,7 +453,7 @@ test.describe('criterion 14: effects can still be turned off', () => {
     const after = await tops(page);
     for (const k of Object.keys(before)) expect(Math.abs(after[k] - before[k]), k).toBeLessThanOrEqual(1);
     expect(
-      Math.abs((await page.evaluate(() => document.querySelector('#fx-page')?.scrollTop ?? 0)) - at),
+      Math.abs((await page.evaluate(() => document.querySelector('[data-htmlgpu-fx="page"]')?.scrollTop ?? 0)) - at),
     ).toBeLessThanOrEqual(1);
   });
 
@@ -473,7 +473,7 @@ test.describe('the blocks the effects place themselves from', () => {
   /** What the blocks should be, read straight off the page. */
   const expected = (page: Page) =>
     page.evaluate(() => {
-      const c = document.querySelector('#fx-page') as HTMLElement;
+      const c = document.querySelector('[data-htmlgpu-fx="page"]') as HTMLElement;
       const o = c.getBoundingClientRect();
       const rects = (sel: string) =>
         Array.from(document.querySelectorAll(sel)).map((el) => {

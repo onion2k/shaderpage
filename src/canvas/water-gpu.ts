@@ -18,11 +18,12 @@ import {
   type Census,
   type WaterPlan,
 } from '../effects/water';
-import { waterStepSource } from '../effects/sources';
+import waterStepSource from '../effects/water-step.wgsl?raw';
 import {
   cached,
   computePipeline,
   createSolid,
+  ensureSolid,
   type Built,
   type SimEnv,
   type SimGpu,
@@ -58,6 +59,8 @@ export const waterKit: SimKit = {
   layout,
 
   async build(env): Promise<Built> {
+    const noSolid = await ensureSolid(env);
+    if (noSolid) return { error: noSolid };
     const { module, error } = await env.compile(waterStepSource);
     if (error) return { error: `water's step ${error}` };
     const { device } = env;

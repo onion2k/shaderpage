@@ -52,3 +52,19 @@ export function addLight(ground: Rgb, tint: Rgb, amount: number): Rgb {
 export function mixLight(ground: Rgb, colour: Rgb, amount: number): Rgb {
   return [0, 1, 2].map((i) => ground[i] * (1 - amount) + colour[i] * amount) as unknown as Rgb;
 }
+
+/**
+ * The darkest luminance a background can have for a darker `fg` to hold `min`:1 against it: the light-ground twin of
+ * `luminanceCap`. Solved from the definition: (Lbg + 0.05) / (Lfg + 0.05) = min.
+ */
+export function luminanceFloor(fg: Rgb | string, min: number): number {
+  return (luminance(typeof fg === 'string' ? parseHex(fg) : fg) + 0.05) * min - 0.05;
+}
+
+/**
+ * A light ground with a light of a colour laid on it, the way the shaders lay it there: (1 - tint) times how bright,
+ * taken from each channel of the ground as the stored (sRGB) numbers, and stopped at 0. A warm light is a warm shade.
+ */
+export function shadeLight(ground: Rgb, tint: Rgb, amount: number): Rgb {
+  return [0, 1, 2].map((i) => Math.max(0, ground[i] - (255 - tint[i]) * amount)) as unknown as Rgb;
+}

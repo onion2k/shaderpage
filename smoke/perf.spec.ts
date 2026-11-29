@@ -28,7 +28,7 @@ import { gzipSync } from 'node:zlib';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { judge, median, overBudget, percentile } from '../test/perf-judging';
+import { DOWNLOAD_HEADROOM, judge, median, overBudget, percentile } from '../test/perf-judging';
 import { perFrame } from '../src/timings';
 import { open, settle, state } from './site';
 
@@ -43,8 +43,6 @@ const WARMUP_FRAMES = 60;
 
 /** The plan's budget: median script work per animation frame, in milliseconds, in every scene. */
 export const BUDGET_MEDIAN_MS = 4;
-/** The download may grow to the measured size plus this share before it fails. */
-export const DOWNLOAD_HEADROOM = 0.1;
 
 /** Per figure: a share of the baseline, and an absolute amount forgiven. See WOBBLE. */
 export const HELD = {
@@ -69,6 +67,8 @@ export interface Baseline {
   writtenOn: string;
   scenes: Record<'scroll' | 'shockwaves' | 'both', SceneFigures>;
   download: { rawBytes: number; gzipBytes: number; budgetRawBytes: number; budgetGzipBytes: number };
+  /** The nine drop-in files, each held on its own (smoke/drop-files.spec.ts writes and reads it); this spec keeps it as it is. */
+  drop?: Record<string, { rawBytes: number; gzipBytes: number; budgetRawBytes: number; budgetGzipBytes: number }>;
 }
 
 const results: { scenes: Partial<Baseline['scenes']>; download?: Baseline['download'] } = { scenes: {} };
@@ -264,6 +264,8 @@ test.afterAll(() => {
     writtenOn: new Date().toISOString().slice(0, 10),
     scenes: { scroll, shockwaves, both },
     download: results.download,
+    // Written by smoke/drop-files.spec.ts, not here: kept as it was.
+    ...(readBaseline()?.drop ? { drop: readBaseline()?.drop } : {}),
   };
   writeFileSync(BASELINE, JSON.stringify(baseline, null, 2) + '\n');
 });

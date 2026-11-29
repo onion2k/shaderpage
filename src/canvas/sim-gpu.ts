@@ -6,7 +6,8 @@
 import type { SmokePlan } from '../effects/smoke';
 import type { SnowPlan } from '../effects/snow';
 import type { WaterPlan } from '../effects/water';
-import { solidSource } from '../effects/sources';
+import { withCommon } from '../effects/sources';
+import solid from '../effects/solid.wgsl?raw';
 
 export type SimPlan = SnowPlan | SmokePlan | WaterPlan;
 
@@ -25,6 +26,7 @@ export interface SimEnv {
   pageLayout: GPUBindGroupLayout;
   maxSide: number;
   compile(code: string): Promise<{ module: GPUShaderModule; error: string | null }>;
+  /** Made by `ensureSolid`, which every kit's `build` awaits first. */
   solid: SolidPipeline;
 }
 
@@ -90,7 +92,7 @@ export async function buildSolid(
   pageLayout: GPUBindGroupLayout,
   compile: SimEnv['compile'],
 ): Promise<SolidPipeline | string> {
-  const { module, error } = await compile(solidSource);
+  const { module, error } = await compile(withCommon(solid));
   if (error) return `the solid grid's ${error}`;
   const emptyLayout = device.createBindGroupLayout({ entries: [] });
   const outLayout = device.createBindGroupLayout({
@@ -108,6 +110,26 @@ export async function buildSolid(
   } catch (e) {
     return `the solid grid's pipeline was refused: ${e instanceof Error ? e.message : String(e)}`;
   }
+}
+
+const solidMade = new WeakMap<object, Promise<string | null>>();
+
+/**
+ * Builds the solid grid's pipeline for this environment, once however many kits ask, and sets `env.solid`. It says why
+ * where the GPU would not make it, which is then the reason of each simulating effect and of no other. Made here and
+ * not by the renderer, so that a page whose effects have no simulation carries no solid shader.
+ */
+export function ensureSolid(env: SimEnv): Promise<string | null> {
+  let made = solidMade.get(env);
+  if (!made) {
+    made = buildSolid(env.device, env.pageLayout, (code) => env.compile(code)).then((result) => {
+      if (typeof result === 'string') return result;
+      env.solid = result;
+      return null;
+    });
+    solidMade.set(env, made);
+  }
+  return made;
 }
 
 /** A grid of cells, one u32 each: 1 where the page has content. */

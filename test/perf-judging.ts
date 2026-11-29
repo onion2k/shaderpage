@@ -32,3 +32,6 @@ export function judge(was: number, now: number, tolerance: number, slack = 0): V
 export function overBudget(now: number, budget: number): boolean {
   return now > budget;
 }
+
+/** A download may grow to the size measured when its baseline was written plus this share before it fails. */
+export const DOWNLOAD_HEADROOM = 0.1;

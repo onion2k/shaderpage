@@ -31,5 +31,61 @@
     "gzipBytes": 43251,
     "budgetRawBytes": 143781,
     "budgetGzipBytes": 47577
+  },
+  "drop": {
+    "ripples": {
+      "rawBytes": 42364,
+      "gzipBytes": 16803,
+      "budgetRawBytes": 46601,
+      "budgetGzipBytes": 18484
+    },
+    "godrays": {
+      "rawBytes": 43073,
+      "gzipBytes": 17100,
+      "budgetRawBytes": 47381,
+      "budgetGzipBytes": 18810
+    },
+    "cobwebs": {
+      "rawBytes": 49058,
+      "gzipBytes": 19521,
+      "budgetRawBytes": 53964,
+      "budgetGzipBytes": 21474
+    },
+    "snow": {
+      "rawBytes": 66596,
+      "gzipBytes": 24611,
+      "budgetRawBytes": 73256,
+      "budgetGzipBytes": 27073
+    },
+    "smoke": {
+      "rawBytes": 62514,
+      "gzipBytes": 23017,
+      "budgetRawBytes": 68766,
+      "budgetGzipBytes": 25319
+    },
+    "water": {
+      "rawBytes": 61475,
+      "gzipBytes": 22828,
+      "budgetRawBytes": 67623,
+      "budgetGzipBytes": 25111
+    },
+    "neon": {
+      "rawBytes": 46032,
+      "gzipBytes": 18271,
+      "budgetRawBytes": 50636,
+      "budgetGzipBytes": 20099
+    },
+    "caustics": {
+      "rawBytes": 42449,
+      "gzipBytes": 16875,
+      "budgetRawBytes": 46694,
+      "budgetGzipBytes": 18563
+    },
+    "rain": {
+      "rawBytes": 43787,
+      "gzipBytes": 17418,
+      "budgetRawBytes": 48166,
+      "budgetGzipBytes": 19160
+    }
   }
 }
