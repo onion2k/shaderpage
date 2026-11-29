@@ -48,7 +48,21 @@ Copy one file next to your page and add it with a script tag:
 <script src="fx-snow.js" defer></script>
 ```
 
-The effect starts once the page has loaded. Only one effect runs on a page; a second script does nothing and says so
+The effect starts once the page has loaded.
+
+### Loading from a CDN
+
+The built files are committed in `dist/fx/`, so a page can load one straight from this repository through jsDelivr:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/onion2k/shaderpage@main/dist/fx/fx-snow.js" defer></script>
+```
+
+Swap `fx-snow.js` for any of the nine. `@main` follows the branch and is cached by jsDelivr for up to about 12 hours;
+put a commit hash or a tag in its place (`@ab67872`) for a file that does not change under you.
+
+Do not use a `raw.githubusercontent.com` link. GitHub serves those as `text/plain` with `X-Content-Type-Options:
+nosniff`, so the browser refuses to run the script. Only one effect runs on a page; a second script does nothing and says so
 in the console.
 
 Give visitors a way to turn it off (WCAG 2.2.2). The script adds no button of its own, but it drives one you name:
