@@ -74,6 +74,11 @@ export function decideTints(
   return { tints, invalid };
 }
 
+/** The console's line for a `--fx-<name>` whose value is not a colour. */
+export function badTintLine(name: string, value: string): string {
+  return `[fx] --fx-${name} is "${value.trim()}", which is not a colour the shaders can read; the default is used.`;
+}
+
 /** Reads the root's `--fx-*` properties and its text colour, and warns once of each value that is not a colour. */
 export function readTints(root: HTMLElement, mode: GroundMode = 0): Tints {
   const style = getComputedStyle(root);
@@ -81,9 +86,7 @@ export function readTints(root: HTMLElement, mode: GroundMode = 0): Tints {
   for (const name of TINT_NAMES) custom[name] = style.getPropertyValue(`--fx-${name}`);
   const { tints, invalid } = decideTints(custom, parseColour(style.color), mode);
   for (const name of invalid) {
-    console.warn(
-      `--fx-${name} is "${custom[name].trim()}", which is not a colour the shaders can read; the default is used.`,
-    );
+    console.warn(badTintLine(name, custom[name]));
   }
   return tints;
 }

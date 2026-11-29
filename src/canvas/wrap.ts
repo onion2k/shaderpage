@@ -4,7 +4,7 @@
 // turning effects on would throw a reader back to the top, and off would drop the control they were on.
 
 import type { Colour } from '../effects/colour';
-import { FX_ATTR, WRAP_CSS } from './wrap-style';
+import { BODY_BOX, FX_ATTR, WRAP_CSS } from './wrap-style';
 
 /** The nodes taken out of `body` to make the default root, and where each goes back: before the running `<script>` it
  * stood in front of, or last. */
@@ -71,9 +71,24 @@ function takeBody(): { site: HTMLElement; taken: Taken } {
   });
   const site = document.createElement('div');
   site.setAttribute(FX_ATTR, 'root');
+  carryBodyBox(site);
   body.insertBefore(site, nodes[0] ?? null);
   for (const n of nodes) move(site, n, null);
   return { site, taken: { nodes, anchors } };
+}
+
+/**
+ * Gives the default root `body`'s margin, padding, border and the rest of its box (`BODY_BOX`), so that the content sits
+ * where the plain page puts it. `body` itself keeps them, but its content is no longer in its flow. Called when the root is
+ * made and on resize, since a media query can change them; only what differs is written, so that a steady page is not
+ * touched (the root's style is watched).
+ */
+export function carryBodyBox(site: HTMLElement): void {
+  const body = getComputedStyle(document.body);
+  for (const name of BODY_BOX) {
+    const value = body.getPropertyValue(name);
+    if (site.style.getPropertyValue(name) !== value) site.style.setProperty(name, value);
+  }
 }
 
 /** Moves a node under a new parent keeping its focus and state where the browser can, and plainly where it cannot. */

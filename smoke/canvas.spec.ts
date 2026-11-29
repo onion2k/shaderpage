@@ -9,6 +9,7 @@ import {
   expectRest,
   REST,
   open,
+  REMOVALS,
   scrollRange,
   scrollTo,
   scrollTop,
@@ -46,33 +47,6 @@ function topOf(page: Page, selector: string): Promise<number> {
 }
 
 test.describe('criterion 2: a browser without a piece stays plain and says why', () => {
-  const REMOVALS: { piece: keyof typeof ALL; script: () => void }[] = [
-    {
-      piece: 'drawableCanvas',
-      script: () => {
-        delete (HTMLCanvasElement.prototype as { content?: string }).content;
-      },
-    },
-    {
-      piece: 'updateElementGeometry',
-      script: () => {
-        delete (HTMLCanvasElement.prototype as { updateElementGeometry?: unknown }).updateElementGeometry;
-      },
-    },
-    {
-      piece: 'gpu',
-      script: () => {
-        delete (Navigator.prototype as { gpu?: unknown }).gpu;
-      },
-    },
-    {
-      piece: 'queueDraw',
-      script: () => {
-        delete (GPUQueue.prototype as { drawElementImageToTexture?: unknown }).drawElementImageToTexture;
-      },
-    },
-  ];
-
   for (const { piece, script } of REMOVALS) {
     test(`without ${piece}`, async ({ page }) => {
       const errors = watchErrors(page);

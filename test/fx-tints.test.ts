@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseColour } from '../src/effects/colour';
 import { TINTS } from '../src/effects/tints';
-import { DEFAULT_TINTS, LIGHT_TINTS, decideTints, TINT_NAMES } from '../src/fx/tints';
+import { DEFAULT_TINTS, LIGHT_TINTS, badTintLine, decideTints, TINT_NAMES } from '../src/fx/tints';
 import { contrast, parseHex } from './contrast';
 import { colourTokens } from './css-helpers';
 
@@ -124,5 +124,13 @@ describe('the two sets of default tints (plans/drop-in.md, part 3)', () => {
   it('rain with no readable text colour is white on a dark ground and black on a light one', () => {
     expect(decideTints({}, null, 0).tints.rain?.tint).toEqual(WHITE);
     expect(decideTints({}, null, 1).tints.rain?.tint).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+  });
+});
+
+describe('badTintLine', () => {
+  it('names the property and its value, in the console’s [fx] shape', () => {
+    expect(badTintLine('snow', ' lots ')).toBe(
+      '[fx] --fx-snow is "lots", which is not a colour the shaders can read; the default is used.',
+    );
   });
 });

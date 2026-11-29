@@ -99,7 +99,7 @@ fn hash(p: vec2f, step: f32) -> f32 {
 const FIELD_MAX = 48.0;
 
 // How strongly a light shines at a pixel once the readability halo is allowed for. `k` is the light's strength out in
-// the open; `near` is the effect's own LIGHT_NEAR_MAX, the most it may add within 6 CSS px of content (the cap
+// the open; `near` is the effect's own LIGHT_NEAR_MAX, the most it may light within 6 CSS px of content (the cap
 // test/tokens.test.ts holds it under); `d` is the distance in CSS px from the pixel to the nearest solid pixel. Within
 // 7 (6, and a texel for the field's own rounding) the light is held to `near`; from there it rises, by a smoothstep, to
 // all of `k` at 24.

@@ -3,7 +3,7 @@
 // here. A background image or gradient cannot be drawn as one flat colour, so it says why the masked effects must not
 // start.
 import { describe, expect, it } from 'vitest';
-import { decideGround, type LayerFacts } from '../src/fx/ground';
+import { decideGround, plainGroundLine, type LayerFacts } from '../src/fx/ground';
 
 const layer = (backgroundColor: string, backgroundImage = 'none'): LayerFacts => ({ backgroundColor, backgroundImage });
 const CLEAR = 'rgba(0, 0, 0, 0)';
@@ -57,5 +57,13 @@ describe('decideGround', () => {
   it('refuses a colour it cannot read, and a chain with nothing in it', () => {
     expect(() => decideGround([layer('oklch(0.5 0.1 200)')])).toThrow(/oklch/);
     expect(() => decideGround([])).toThrow();
+  });
+});
+
+describe('plainGroundLine', () => {
+  it('names the effect and says what is behind the page, as the readme words it', () => {
+    expect(plainGroundLine('Godrays')).toBe(
+      '[fx] Godrays needs a plain background colour; this page has a gradient or image behind it.',
+    );
   });
 });

@@ -1,7 +1,15 @@
 // The drop-in's decisions before it touches a page (src/drop/decide.ts): whether to run, what the script tag's data
 // attributes say of the settings, and what the page's own toggle shows.
 import { describe, expect, it } from 'vitest';
-import { controlView, decideStart, parseAttributes, roundToStep } from '../src/drop/decide';
+import {
+  alreadyRunningLine,
+  controlView,
+  decideStart,
+  effectsOffLine,
+  parseAttributes,
+  rootLine,
+  roundToStep,
+} from '../src/drop/decide';
 import { EFFECTS } from '../src/effects/catalog';
 import { SETTINGS } from '../src/effects/settings';
 
@@ -56,7 +64,7 @@ describe('the setting attributes', () => {
     const parsed = parseAttributes('snow', [{ name: 'data-flake', value: '3000' }]);
     expect(parsed.values).toEqual({});
     expect(parsed.warnings).toHaveLength(1);
-    expect(parsed.warnings[0]).toContain('data-flake');
+    expect(parsed.warnings).toEqual(['fx-snow.js has no setting called data-flake; it is ignored.']);
   });
   it('ignore another effect’s setting', () => {
     const parsed = parseAttributes('water', [{ name: 'data-flakes', value: '3000' }]);
@@ -68,7 +76,7 @@ describe('the setting attributes', () => {
     (value) => {
       const parsed = parseAttributes('snow', [{ name: 'data-flakes', value }]);
       expect(parsed.values).toEqual({});
-      expect(parsed.warnings).toHaveLength(1);
+      expect(parsed.warnings).toEqual([`data-flakes="${value}" is not a number; it is ignored.`]);
     },
   );
   it('leave alone the drop-in’s own attributes, and any that are not data attributes', () => {
@@ -104,5 +112,31 @@ describe('controlView', () => {
       pressed: false,
     });
     expect(controlView({ on: false, reason: 'x' })).toEqual({ show: false, pressed: false });
+  });
+});
+
+describe('the console lines, as the readme words them', () => {
+  it('says why effects are off, in the reason’s own words, lower case and without its full stop', () => {
+    expect(effectsOffLine('This browser has no WebGPU, which draws the effects.')).toBe(
+      '[fx] Effects are off: this browser has no WebGPU, which draws the effects.',
+    );
+    expect(effectsOffLine('there is no GPU adapter')).toBe('[fx] Effects are off: there is no GPU adapter.');
+  });
+  it('says a second script does nothing', () => {
+    expect(alreadyRunningLine('snow')).toBe('[fx] An effect is already running on this page; fx-snow.js does nothing.');
+  });
+  it('says a root matches nothing, or is not a selector', () => {
+    expect(rootLine('data-fx-root', '#nope', 'matches')).toBe(
+      '[fx] data-fx-root="#nope" matches nothing; the effect does not start.',
+    );
+    expect(rootLine('data-fx-control', '#nope', 'matches')).toBe(
+      '[fx] data-fx-control="#nope" matches nothing; it is ignored.',
+    );
+    expect(rootLine('data-fx-root', '(', 'invalid')).toBe(
+      '[fx] data-fx-root="(" is not a valid selector; the effect does not start.',
+    );
+    expect(rootLine('data-fx-control', '(', 'invalid')).toBe(
+      '[fx] data-fx-control="(" is not a valid selector; it is ignored.',
+    );
   });
 });

@@ -1,6 +1,6 @@
 # Drop-in effects: one script file per effect
 
-State: building, part 4 of 6.
+State: building, part 6 of 6.
 
 ## Context
 
@@ -39,6 +39,11 @@ What ties the effects to this page today (read from the code):
 - **Godrays is capped near content on a light ground** (2026-11-28). There its shade is held to `LIGHT_NEAR_MAX` beside
   text, so text keeps 7:1 as the other lit effects do (`smoke/light.spec.ts`). On a dark ground it keeps the earlier
   exemption (its light is not dimmed beside text), so the brochure's pictures are unchanged.
+- **With `data-fx-root`, the canvas stays full-window** (2026-11-28). Anything the visitor must click, the page's own
+  effects control included, has to be inside the root. The readme says so.
+- **Two host-page defects found in part 5 are fixed** (2026-11-28): `body`'s margin and padding are carried onto the
+  default root, and a `position: fixed` element is held in view while the page is in the canvas (part 5a). The
+  `body > x` selectors not matching stays a known limit.
 - **The light set of default tints** (agreed 2026-11-28; the dark set is `tokens.css`'s):
 
   | Token | Colour |
@@ -156,7 +161,7 @@ What ties the effects to this page today (read from the code):
     - which browsers run the effects (Chrome 157+, with WebGPU);
     - whatever part 5 finds breaks on the host page.
 
-- [ ] 5. **Fixture pages and the drop-in gates**
+- [x] 5. **Fixture pages and the drop-in gates**
 
   - **Fixtures** in `fixtures/`, served by the dev server. They load the built files from `/dist/fx/`, so the spec runs
     after a build, as perf does.
@@ -202,7 +207,30 @@ What ties the effects to this page today (read from the code):
   13. **The brochure is unchanged.** Parts 1 to 3 move every existing look picture by 0 pixels, and the perf and frame
       gates hold.
 
-- [ ] 6. **Words and CLAUDE.md**
+- [x] 5a. **Host-page fixes**
+
+  - **`body`'s box.** The default root is given `body`'s computed margin, padding, border, `box-sizing` and `min-height`
+    (`BODY_BOX`, `carryBodyBox` in `wrap.ts`), read at wrap time and again on resize, since a media query can change
+    them. Unwrapping removes the root, so it restores everything. Known limit, unchanged: `body > x` selectors do not match.
+  - **Fixed elements: counter-scroll, not lift-out.** Each element whose computed `position` is `fixed` stays where it is
+    in the DOM, so it is still drawn by the shader and keeps its selectors, focus order and DOM position. On the
+    container's scroll, the CSS `translate` cancels the scroll (`src/canvas/pins.ts`). Lifting out would break ancestor
+    selectors and focus order, and was not needed: it works inside the drawable canvas.
+    - `translate`, not `transform`, so the page's own transform is kept; a `translate` the page gave the element is
+      composed with (read once when pinned).
+    - It is held by one rule for each element in a constructed stylesheet changed in the scroll event, so it lands in the
+      same frame and does not write the element's `style` (which the core watches). The sheet exists only once an element is
+      pinned, so the brochure pays nothing.
+    - Found at wrap time, and again when the MutationObserver sees a change (the element whose class or style changed, and
+      added nodes). Inside an ancestor with its own containing block (transform, filter, contain, and the like), or inside
+      another pinned element, it is left alone.
+    - Limits: a class change on an ancestor that makes a descendant fixed is not seen until the descendant itself changes;
+      a `translate` the page changes on a pinned element is overridden until unwrap.
+  - **Tests** (`smoke/drop.spec.ts`, criterion 12): the header stays at 0 at several places and in every frame of a wheel
+    scroll; `body`'s box is where the plain page puts it, including after a media query changes it; a fixed element inside
+    `data-fx-root` on `root.html` stays at 100; `test/pins.test.ts` for the pure parts.
+
+- [x] 6. **Words and CLAUDE.md**
 
   - **Readme words** go in `plans/drop-in-words.md` before `fx/README.md` is written.
   - **CLAUDE.md:** gets `src/fx/`, `src/drop/`, `fixtures/`, `npm run drop`, the drop-in gates, and new "What is not

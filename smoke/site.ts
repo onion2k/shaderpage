@@ -757,3 +757,34 @@ export function flakeShape(
     return { clean, bright, width, height, rowPart, columnPart, centre, scale };
   });
 }
+
+/** Each piece of the browser the effects need, taken away in turn by an init script (`page.addInitScript`). */
+export const REMOVALS: {
+  piece: 'drawableCanvas' | 'updateElementGeometry' | 'gpu' | 'queueDraw';
+  script: () => void;
+}[] = [
+  {
+    piece: 'drawableCanvas',
+    script: () => {
+      delete (HTMLCanvasElement.prototype as { content?: string }).content;
+    },
+  },
+  {
+    piece: 'updateElementGeometry',
+    script: () => {
+      delete (HTMLCanvasElement.prototype as { updateElementGeometry?: unknown }).updateElementGeometry;
+    },
+  },
+  {
+    piece: 'gpu',
+    script: () => {
+      delete (Navigator.prototype as { gpu?: unknown }).gpu;
+    },
+  },
+  {
+    piece: 'queueDraw',
+    script: () => {
+      delete (GPUQueue.prototype as { drawElementImageToTexture?: unknown }).drawElementImageToTexture;
+    },
+  },
+];

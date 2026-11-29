@@ -14,62 +14,13 @@
 // 3 runs): median gap 16.5 to 16.7 ms, 95th percentile 17.3 to 18.6 ms (still and scrolling alike), set-up 13 to 33 ms.
 // With the machine busy (other sessions' scripts, an image generator on the GPU) single windows reached 95th
 // percentiles of 26 to 100 ms for any effect, Ripples included: see BEST OF.
-import { expect, test, type Page } from '@playwright/test';
-import { median, percentile } from '../test/perf-judging';
+import { expect, test } from '@playwright/test';
 import { open } from './site';
+import { openFx, setUpMs } from './drop-site';
+import { best, BUDGET, FRAMES, round } from './frame-gate';
 import { EFFECTS } from '../src/effects/catalog';
 
 test.use({ viewport: { width: 2560, height: 1600 }, deviceScaleFactor: 1 });
-
-const FRAMES = 120;
-/** The plan's budget, in milliseconds. */
-export const BUDGET = { medianGap: 17.5, p95Gap: 25, setUp: 300 } as const;
-
-/** The gaps between 120 consecutive animation frames, optionally moving the page 17 px before each. */
-function gaps(page: Page, scrolling: boolean): Promise<number[]> {
-  return page.evaluate(
-    async ([n, scroll]) => {
-      const el = document.querySelector('[data-htmlgpu-fx="page"]');
-      if (!el) throw new Error('the page is not in the canvas');
-      const out: number[] = [];
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      let last = performance.now();
-      for (let i = 0; i < n; i++) {
-        if (scroll) el.scrollTop += i < n / 2 ? 17 : -17;
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        const now = performance.now();
-        out.push(now - last);
-        last = now;
-      }
-      return out;
-    },
-    [FRAMES, scrolling] as const,
-  );
-}
-
-const round = (n: number) => Math.round(n * 100) / 100;
-
-/** How many windows of 120 frames an effect gets to show it fits. See BEST OF. */
-const WINDOWS = 5;
-
-/**
- * BEST OF. This Mac is shared: other work (another session's scripts, an image generator on the GPU) steals frames at
- * random, and a single stall of 80 ms puts a 95th percentile over 25 ms for an effect that is nowhere near the limit
- * (measured 2026-11-28: Ripples, the plain page, scrolling, p95 35 ms with the machine busy, 18 ms when it was not).
- * So an effect gets up to five windows of 120 frames, and is held to its best: an effect that is too slow is slow
- * in every window, and one that was disturbed is not. The figures of the window with the lowest 95th percentile are
- * reported, and `windows` says how many it took.
- */
-async function best(page: Page, scrolling: boolean) {
-  let kept: { median: number; p95: number; windows: number } | undefined;
-  for (let w = 1; w <= WINDOWS; w++) {
-    const g = await gaps(page, scrolling);
-    const figures = { median: round(median(g)), p95: round(percentile(g, 95)), windows: w };
-    if (!kept || figures.p95 < kept.p95) kept = figures;
-    if (figures.median <= BUDGET.medianGap && figures.p95 <= BUDGET.p95Gap) return figures;
-  }
-  return kept as { median: number; p95: number; windows: number };
-}
 
 for (const { id, label } of EFFECTS) {
   test.describe(label, () => {
@@ -155,4 +106,38 @@ for (const [id, count, total] of [
       });
     });
   }
+}
+
+// plans/drop-in.md, part 5: each effect through its drop-in file (dist/fx/fx-<id>.js, made by `npm run build:drop`) on
+// fixtures/light.html, a white page with a fixed header, a sticky aside, cards, a form and a long run of sections: the same
+// gate, the same best of five windows. Set-up here is the page's own: from DOMContentLoaded to the first frame after the
+// effect is running, on a page where its pipelines were not built. The scrolling window moves `[data-htmlgpu-fx="page"]`,
+// which is the drop-in's container as it is the brochure's.
+for (const { id, label } of EFFECTS) {
+  test.describe(`${label}, as a drop-in file on a light page`, () => {
+    test(`set-up, then ${FRAMES} frames still and scrolling, inside the budget`, async ({ page }) => {
+      const { errors } = await openFx(page, 'light.html', id);
+      const setUp = await setUpMs(page);
+      expect((await page.evaluate(() => window.fx?.state())) ?? null).toEqual({
+        effect: id,
+        on: true,
+        running: true,
+        reason: null,
+      });
+      // The first frames' own work (a pipeline's first use, the first upload) is behind after thirty frames.
+      await page.evaluate(async () => {
+        for (let i = 0; i < 30; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      const still = await best(page, false);
+      const scrolled = await best(page, true);
+      const figures = { id, dropIn: true, setUpMs: round(setUp), still, scrolling: scrolled };
+      console.log(`frames ${JSON.stringify(figures)}`);
+      expect(errors).toEqual([]);
+      expect(setUp, `set-up of ${id}, ms`).toBeLessThan(BUDGET.setUp);
+      expect(figures.still.median, `${id} still: median gap`).toBeLessThanOrEqual(BUDGET.medianGap);
+      expect(figures.still.p95, `${id} still: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
+      expect(figures.scrolling.median, `${id} scrolling: median gap`).toBeLessThanOrEqual(BUDGET.medianGap);
+      expect(figures.scrolling.p95, `${id} scrolling: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
+    });
+  });
 }

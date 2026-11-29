@@ -7,7 +7,7 @@
 // samples). The ground is dark overall. Content is drawn as the page draws it, under the readability cap: within 6 CSS
 // px of content the light is held to LIGHT_NEAR_MAX, which test/tokens.test.ts reads from here.
 
-// The most light, as a share of the tint added to the ground's colour, within 6 CSS px of content.
+// The most light, as a share of the tint laid on the ground's colour (added on a dark ground, shaded on a light one), within 6 CSS px of content.
 const LIGHT_NEAR_MAX = 0.05;
 // The most light in the open, in the bloom close to a lit tube.
 const LIGHT_FAR_MAX = 0.95;

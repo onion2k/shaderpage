@@ -115,7 +115,9 @@ test.describe('a gradient ground', () => {
     const s = await page.evaluate(() => window.fxm.state());
     expect(s.effect).toBe('ripples');
     expect(s.failed.godrays).toMatch(/image or gradient/);
-    expect(logs.filter((l) => /image or gradient/.test(l))).toHaveLength(1);
+    expect(
+      logs.filter((l) => /needs a plain background colour; this page has a gradient or image behind it\.$/.test(l)),
+    ).toHaveLength(1);
     // The container carries the read ground, not the gradient and not the stylesheet's.
     const ground = await page.evaluate(
       () => getComputedStyle(document.querySelector('[data-htmlgpu-fx="page"]') as Element).backgroundColor,
@@ -133,7 +135,9 @@ test.describe('a gradient ground', () => {
     expect(s.reason).toMatch(/image or gradient/);
     expect(await page.locator('canvas').count()).toBe(0);
     expect(await page.locator('[data-htmlgpu-fx]').count()).toBe(0);
-    expect(logs.filter((l) => /image or gradient/.test(l))).toHaveLength(1);
+    expect(
+      logs.filter((l) => /needs a plain background colour; this page has a gradient or image behind it\.$/.test(l)),
+    ).toHaveLength(1);
   });
 
   test('without a gradient the masked effect starts', async ({ page }) => {

@@ -18,6 +18,8 @@
     "look:update": "playwright test smoke/look.spec.ts --update-snapshots",
     "perf": "npm run --silent build && playwright test smoke/perf.spec.ts",
     "perf:update": "npm run --silent build && PERF_UPDATE=1 playwright test smoke/perf.spec.ts",
+    "drop": "npm run --silent build && playwright test smoke/drop-files.spec.ts smoke/drop.spec.ts smoke/host.spec.ts smoke/light.spec.ts",
+    "drop:update": "npm run --silent build && DROP_UPDATE=1 playwright test smoke/drop-files.spec.ts",
     "check:quick": "prettier --check . --log-level warn && npm run --silent typecheck && eslint . && vitest run --reporter dot",
     "check": "npm run --silent check:quick && npm run --silent build && npm run --silent smoke",
     "prepare": "git config core.hooksPath .githooks"

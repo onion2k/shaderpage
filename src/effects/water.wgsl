@@ -10,7 +10,7 @@
 
 // A cell's side, CSS pixels: the same number as CELL in src/effects/water.ts and in water-step.wgsl, which a test holds.
 const CELL = 2.0;
-// The most light, as a share of the tint added to the ground's colour, within the halo's reach of content. Under the
+// The most light, as a share of the tint laid on the ground's colour (added on a dark ground, shaded on a light one), within the halo's reach of content. Under the
 // cap that keeps the dimmest text and the edges at their ratios.
 const LIGHT_NEAR_MAX = 0.05;
 // The most light within 2 CSS px of a pale slab's edge: what keeps the slab at 3:1 against the ground (test/tokens.test.ts).

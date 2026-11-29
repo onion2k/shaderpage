@@ -9,7 +9,8 @@ import { distanceOf } from '../canvas/field';
 import { createRenderer, type Renderer } from '../canvas/renderer';
 import { gridSize } from '../canvas/sizing';
 import { probe, support } from '../canvas/support';
-import { setMasked, unwrap, wrap, type Wrapped } from '../canvas/wrap';
+import { createPins, type Pins } from '../canvas/pins';
+import { carryBodyBox, setMasked, unwrap, wrap, type Wrapped } from '../canvas/wrap';
 import type { Clock } from '../clock';
 import { uniformBoxes, type Block } from '../effects/boxes';
 import { DEFAULT_EFFECT, EFFECTS, effectInfo, type EffectId } from '../effects/catalog';
@@ -30,7 +31,7 @@ import {
 import type { Tints } from '../effects/tints';
 import { packUniforms, UNIFORM_FLOATS } from '../effects/uniforms';
 import { createTimings, type Work } from '../timings';
-import type { GroundReading } from './ground';
+import { plainGroundLine, type GroundReading } from './ground';
 import type { EffectHooks, EffectModule, Hold, Point, PointerAt, View } from './module';
 
 export type { Tints };
@@ -134,6 +135,8 @@ interface Session {
   observer: ResizeObserver;
   /** Watches the root for changes that move its blocks (see `open`). */
   mutations: MutationObserver;
+  /** The `position: fixed` elements held in place against the scroll. */
+  pins: Pins;
   /** The frame asked for to measure again after one, or 0. */
   remeasuring: number;
   /** The page's blocks in page coordinates, measured on wrap, on resize and when a `<details>` toggles. */
@@ -372,6 +375,7 @@ export function mount(options: MountOptions): Mount {
     current.abort.abort();
     current.observer.disconnect();
     current.mutations.disconnect();
+    current.pins.destroy();
     if (current.remeasuring !== 0) cancelAnimationFrame(current.remeasuring);
     if (raf !== 0) cancelAnimationFrame(raf);
     raf = 0;
@@ -398,6 +402,7 @@ export function mount(options: MountOptions): Mount {
       abort,
       observer: new ResizeObserver(onResize),
       mutations: new MutationObserver(onMutation),
+      pins: createPins(container, wrapped.site),
       remeasuring: 0,
       blocks: [],
       ground: reading.colour,
@@ -416,7 +421,8 @@ export function mount(options: MountOptions): Mount {
     // (this is closed with the session). Nothing the wrap or the effects do is seen: the canvas, its container, `html`
     // and the style are outside the root, and the root's own attributes are not set by them. Reading changes nothing,
     // so a measure cannot start another.
-    function onMutation(): void {
+    function onMutation(records: MutationRecord[]): void {
+      current.pins.rescan(records);
       if (current.remeasuring !== 0) return;
       current.remeasuring = requestAnimationFrame(() => {
         current.remeasuring = 0;
@@ -439,6 +445,8 @@ export function mount(options: MountOptions): Mount {
         maxSide: renderer.maxSide,
       });
       sizedBy = grid.by;
+      // A media query may have changed the box the default root carries from `body`.
+      if (wrapped.taken) carryBodyBox(wrapped.site);
       // Setting a canvas's size clears it, so a paint is asked for at once to fill it again.
       if (canvas.width !== grid.width || canvas.height !== grid.height) {
         canvas.width = grid.width;
@@ -555,7 +563,10 @@ export function mount(options: MountOptions): Mount {
         failed.set(m.info.id, why);
         refusedIds.add(m.info.id);
       }
-      if (refusal !== why) console.info(why);
+      if (refusal !== why) {
+        const first = modules.find((m) => effectInfo(m.info.id).masked);
+        if (first) console.info(plainGroundLine(effectInfo(first.info.id).label));
+      }
     }
     refusal = why;
     notify();

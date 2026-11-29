@@ -6,13 +6,18 @@ import { probe } from '../canvas/support';
 import { realClock } from '../clock';
 import type { EffectModule } from '../fx/module';
 import { genericReaders } from '../fx/generic';
+import { GROUND_BLOCKED } from '../fx/ground';
 import { mount, type ControlState, type Mount } from '../fx/mount';
 import {
+  alreadyRunningLine,
   controlView,
   decideStart,
+  effectsOffLine,
   parseAttributes,
   CONTROL_ATTRIBUTE,
   ROOT_ATTRIBUTE,
+  rootLine,
+  TAG,
   type Attribute,
   type FxState,
 } from './decide';
@@ -31,15 +36,13 @@ declare global {
   }
 }
 
-const TAG = '[fx]';
-
 function found(selector: string, what: string): HTMLElement | null {
   try {
     const element = document.querySelector<HTMLElement>(selector);
-    if (!element) console.warn(`${TAG} ${what}="${selector}" matches no element.`);
+    if (!element) console.warn(rootLine(what, selector, 'matches'));
     return element;
   } catch {
-    console.warn(`${TAG} ${what}="${selector}" is not a valid selector.`);
+    console.warn(rootLine(what, selector, 'invalid'));
     return null;
   }
 }
@@ -49,9 +52,7 @@ export function start(module: EffectModule): void {
   // Read now: after this script has run, `currentScript` is null.
   const script = document.currentScript;
   if (window.fx) {
-    console.warn(
-      `${TAG} a drop-in effect is already running on this page (${window.fx.effect}); fx-${id}.js did nothing.`,
-    );
+    console.warn(alreadyRunningLine(id));
     return;
   }
 
@@ -80,7 +81,8 @@ export function start(module: EffectModule): void {
     syncControl();
     if (next.reason !== null && next.reason !== announced) {
       announced = next.reason;
-      console.info(`${TAG} ${id}: ${next.reason}`);
+      // A ground that cannot be drawn flat is said by the core, in its own line.
+      if (next.reason !== GROUND_BLOCKED) console.info(effectsOffLine(next.reason));
     }
     if (changed) document.dispatchEvent(new CustomEvent<FxState>('fx:state', { detail: { ...next } }));
   }
@@ -118,7 +120,7 @@ export function start(module: EffectModule): void {
   window.fx = fx;
 
   if (decision.kind === 'unsupported') {
-    console.info(`${TAG} ${id}: ${decision.reason}`);
+    console.info(effectsOffLine(decision.reason));
     announced = decision.reason;
     return;
   }
@@ -134,7 +136,10 @@ export function start(module: EffectModule): void {
     const root = rootSelector ? found(rootSelector, ROOT_ATTRIBUTE) : document.body;
     if (!root) {
       // An unusable root is not replaced by the whole page: nothing is wrapped.
-      publish({ ...current, on: false, reason: `${ROOT_ATTRIBUTE} names no element, so nothing was wrapped.` });
+      // `found` has said why, in its own line.
+      const why = `${ROOT_ATTRIBUTE} names no element, so nothing was wrapped.`;
+      announced = why;
+      publish({ ...current, on: false, reason: why });
       return;
     }
     const controlSelector = script?.getAttribute(CONTROL_ATTRIBUTE);

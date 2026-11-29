@@ -18,6 +18,10 @@ export interface GroundReading {
   blocked: string | null;
 }
 
+/** Why the effects that paint their own ground are refused over a gradient or an image (the menu shows it). */
+export const GROUND_BLOCKED =
+  'The page has a background image or gradient, which cannot be drawn as one flat ground, so the effects that paint their own ground did not start. Ripples and Rain still run.';
+
 /** `layers` is the root first and `html` last. */
 export function decideGround(layers: readonly LayerFacts[]): GroundReading {
   if (layers.length === 0) throw new Error('there is no element to read a ground from');
@@ -38,10 +42,13 @@ export function decideGround(layers: readonly LayerFacts[]): GroundReading {
   const imaged = layers.some((l) => l.backgroundImage.trim() !== '' && l.backgroundImage.trim() !== 'none');
   return {
     colour,
-    blocked: imaged
-      ? 'The page has a background image or gradient, which cannot be drawn as one flat ground, so the effects that paint their own ground did not start. Ripples and Rain still run.'
-      : null,
+    blocked: imaged ? GROUND_BLOCKED : null,
   };
+}
+
+/** The console's line for a masked effect refused over a gradient or an image. */
+export function plainGroundLine(label: string): string {
+  return `[fx] ${label} needs a plain background colour; this page has a gradient or image behind it.`;
 }
 
 /** Asks the browser for the root's background and each ancestor's. */

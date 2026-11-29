@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A host page with its own control</title>
+    <!--
+      VARIANT: data-fx-control="#fx-toggle": the page's own button, inside the root, becomes the toggle.
+      Part 5's fixture (plans/drop-in.md): an ordinary white page that knows nothing of the effects. The one script tag
+      at the foot is written by the three lines of loader below, so that one page serves all nine files: ?fx=<id>, and
+      any ?data-<setting>=<n> is passed on as an attribute of the tag. What reaches the browser is a classic
+      `<script src="/dist/fx/fx-<id>.js" defer>` and nothing else of the effects'.
+      The page has what real pages have: a fixed header, a footer styled by `body > footer`, a sticky aside, a rule, two cards, a
+      form, an image, a <dialog>, a script that counts `window` scroll events, and a long run of sections with #links.
+    -->
+    <style>
+      body {
+        margin: 0;
+        padding-top: 72px;
+        font: 18px/1.5 sans-serif;
+        background: #fff;
+        color: #000;
+      }
+      header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 56px;
+        z-index: 5;
+        display: flex;
+        gap: 24px;
+        align-items: center;
+        padding: 0 24px;
+        background: #fff;
+        border-bottom: 1px solid #000;
+      }
+      header a {
+        color: #000;
+        padding: 12px 4px;
+      }
+      body > footer {
+        padding: 24px;
+        border-top: 1px solid #000;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 1fr 260px;
+        gap: 32px;
+        padding: 0 24px;
+      }
+      aside {
+        position: sticky;
+        top: 80px;
+        align-self: start;
+        border: 1px solid #000;
+        padding: 16px;
+      }
+      section {
+        min-height: 700px;
+      }
+      .card {
+        border: 1px solid #000;
+        background: #eef2f7;
+        padding: 16px;
+        margin: 16px 0;
+      }
+      input {
+        font: inherit;
+        padding: 8px;
+        border: 1px solid #000;
+      }
+      button {
+        font: inherit;
+        padding: 8px 16px;
+        border: 1px solid #000;
+        background: #fff;
+        color: #000;
+      }
+      dialog {
+        border: 1px solid #000;
+        padding: 24px;
+      }
+      img {
+        display: block;
+        width: 240px;
+        height: 120px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Host</strong>
+      <a href="#s1">One</a>
+      <a href="#s2">Two</a>
+      <a href="#s3">Three</a>
+      <a href="#s4">Four</a>
+      <button id="fx-toggle" type="button" hidden>Effects</button>
+    </header>
+    <div class="layout">
+      <main>
+        <section id="s1">
+          <h1>A white page</h1>
+          <p>Black text on a white ground. The page knows nothing of the effects; one script tag is all it has.</p>
+          <div class="card">
+            <h2>First card</h2>
+            <p>A card with a border and a pale ground of its own.</p>
+          </div>
+          <form id="form">
+            <label>Your name <input id="name" name="name" /></label>
+            <button id="send" type="submit">Send</button>
+          </form>
+          <hr />
+          <div class="card">
+            <h2>Second card</h2>
+            <p>Another, below the rule.</p>
+          </div>
+        </section>
+        <section id="s2">
+          <h2>Two</h2>
+          <p>An image drawn from the page itself, with no request.</p>
+          <img
+            alt="A blue disc on a pale square"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='120'%3E%3Crect width='240' height='120' fill='%23dde6f0'/%3E%3Ccircle cx='120' cy='60' r='40' fill='%231a4f8b'/%3E%3C/svg%3E"
+          />
+          <p><button id="open-dialog" type="button">Open the dialog</button></p>
+          <dialog id="dialog">
+            <p>A modal dialog.</p>
+            <button id="close-dialog" type="button">Close</button>
+          </dialog>
+        </section>
+        <section id="s3">
+          <h2>Three</h2>
+          <p>More words, further down the page.</p>
+        </section>
+        <section id="s4">
+          <h2>Four</h2>
+          <p>The last section.</p>
+          <p id="end">The end.</p>
+        </section>
+      </main>
+      <aside id="aside">
+        <h2>Aside</h2>
+        <p>Sticks as the page scrolls.</p>
+      </aside>
+    </div>
+    <footer>Footer</footer>
+    <script>
+      window.scrollEvents = 0;
+      window.addEventListener('scroll', function () {
+        window.scrollEvents++;
+      });
+      document.getElementById('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+      });
+      document.getElementById('open-dialog').addEventListener('click', function () {
+        document.getElementById('dialog').showModal();
+      });
+      document.getElementById('close-dialog').addEventListener('click', function () {
+        document.getElementById('dialog').close();
+      });
+    </script>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var tag =
+          '<script src="/dist/fx/fx-' + (q.get('fx') || 'ripples') + '.js" defer' + ' data-fx-control="#fx-toggle"';
+        q.forEach(function (v, k) {
+          if (k.indexOf('data-') === 0) tag += ' ' + k + '="' + v.replace(/"/g, '&quot;') + '"';
+        });
+        document.write(tag + '></' + 'script>');
+      })();
+    </script>
+  </body>
+</html>

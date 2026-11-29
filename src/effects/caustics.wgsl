@@ -3,7 +3,7 @@
 // published on Shadertoy, itself after Joltz0r's; it is run twice, at two sizes and speeds, and the two are summed.
 // Near content the light is held to LIGHT_NEAR_MAX, which test/tokens.test.ts reads from here.
 
-// The most light, as a share of the tint added to the ground's colour, within the halo's reach of content.
+// The most light, as a share of the tint laid on the ground's colour (added on a dark ground, shaded on a light one), within the halo's reach of content.
 const LIGHT_NEAR_MAX = 0.05;
 // The most light in the open, where the net is brightest.
 const LIGHT_FAR_MAX = 0.5;

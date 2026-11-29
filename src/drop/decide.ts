@@ -3,8 +3,11 @@
 // DOM, the console and `window` are entry.ts's; nothing here reads them, so each rule is held by a unit test.
 import type { EffectId } from '../effects/catalog';
 import { startsOn } from '../effects/preference';
-import { findSetting, SETTINGS } from '../effects/settings';
+import { findSetting } from '../effects/settings';
 import { support, type Has } from '../canvas/support';
+
+/** What every line the script writes to the console begins with. */
+export const TAG = '[fx]';
 
 /** The attribute names that are not settings. */
 export const ROOT_ATTRIBUTE = 'data-fx-root';
@@ -77,14 +80,13 @@ export function parseAttributes(id: EffectId, attributes: readonly Attribute[]):
     const key = name.slice('data-'.length);
     const setting = findSetting(id, key);
     if (!setting) {
-      const known = SETTINGS[id].map((s) => `data-${s.name}`).join(', ');
-      warnings.push(`${name} is not a setting of ${id} and was ignored (its settings: ${known}).`);
+      warnings.push(`fx-${id}.js has no setting called ${name}; it is ignored.`);
       continue;
     }
     const text = value.trim();
     const number = text === '' ? Number.NaN : Number(text);
     if (!Number.isFinite(number)) {
-      warnings.push(`${name}="${value}" is not a number and was ignored.`);
+      warnings.push(`${name}="${value}" is not a number; it is ignored.`);
       continue;
     }
     values[key] = roundToStep(number, setting.min, setting.max, setting.step);
@@ -103,4 +105,22 @@ export interface ControlView {
 export function controlView(state: Pick<FxState, 'on' | 'reason'>): ControlView {
   const show = state.reason === null;
   return { show, pressed: show && state.on };
+}
+
+/** The console's line for effects that cannot run: the reason's own words, in lower case and without its full stop. */
+export function effectsOffLine(reason: string): string {
+  const text = reason.trim().replace(/\.$/, '');
+  return `${TAG} Effects are off: ${text.charAt(0).toLowerCase()}${text.slice(1)}.`;
+}
+
+/** The console's line for a second drop-in script on a page. */
+export function alreadyRunningLine(id: EffectId): string {
+  return `${TAG} An effect is already running on this page; fx-${id}.js does nothing.`;
+}
+
+/** The console's line for a `data-fx-root` or `data-fx-control` selector that matches nothing or cannot be parsed. */
+export function rootLine(attribute: string, selector: string, problem: 'matches' | 'invalid'): string {
+  const what = problem === 'matches' ? 'matches nothing' : 'is not a valid selector';
+  const then = attribute === ROOT_ATTRIBUTE ? 'the effect does not start' : 'it is ignored';
+  return `${TAG} ${attribute}="${selector}" ${what}; ${then}.`;
 }
