@@ -76,7 +76,9 @@ struct Q {
   if (f.mode == 0u) {
     let speed = length(f.vel);
     stretch = 1.0 + 0.8 * clamp((speed - 100.0) / 120.0, 0.0, 1.0);
-    angle = atan2(f.vel.y, f.vel.x);
+    // Only a flake drawn stretched has a way to point. atan2 of a zero velocity (every flake as it starts) is not a
+    // number on some GPUs, and a flake drawn with it filled its whole quad.
+    if (stretch > 1.0) { angle = atan2(f.vel.y, f.vel.x); }
   }
   // The quad is wide enough for the long way round, whichever way the flake points.
   let radius = f.radius * look.x;

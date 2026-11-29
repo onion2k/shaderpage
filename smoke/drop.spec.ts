@@ -105,6 +105,38 @@ for (const fixture of ['light.html', 'dark.html'] as const) {
   }
 }
 
+// ------------------------------------------------------------------------- an ambient effect moves before the pointer does
+
+// A drop-in file starts on its own effect, with no switch from another to start the loop: an ambient one must still be
+// drawn frame after frame with no pointer, scroll or press (it stood still, on its first frame, until the pointer moved).
+// Counted as command buffers handed to the GPU, which every draw is, so an effect that looks the same frame to frame
+// (webs at rest) is held as well as one that moves.
+test.describe('an ambient effect is drawn frame after frame before the pointer moves', () => {
+  for (const { id } of EFFECTS.filter((e) => e.ambient)) {
+    test(`${id}: draws with no pointer, scroll or press`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const w = window as unknown as { __submits: number };
+        w.__submits = 0;
+        const proto = GPUQueue.prototype;
+        const submit = Reflect.get(proto, 'submit') as (
+          this: GPUQueue,
+          buffers: Iterable<GPUCommandBuffer>,
+        ) => undefined;
+        proto.submit = function (this: GPUQueue, buffers: Iterable<GPUCommandBuffer>) {
+          w.__submits++;
+          return submit.call(this, buffers);
+        };
+      });
+      await openFx(page, 'light.html', id);
+      const before = await page.evaluate(() => (window as unknown as { __submits: number }).__submits);
+      await frames(page, 30);
+      const after = await page.evaluate(() => (window as unknown as { __submits: number }).__submits);
+      // At least one a frame for most of 30 frames; standing still, it is none.
+      expect(after - before, `GPU submits over 30 animation frames`).toBeGreaterThanOrEqual(20);
+    });
+  }
+});
+
 // ------------------------------------------------------------------------------- criterion 4: untouched where it cannot run
 
 test.describe('untouched where it cannot run', () => {

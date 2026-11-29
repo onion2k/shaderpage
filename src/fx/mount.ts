@@ -612,6 +612,9 @@ export function mount(options: MountOptions): Mount {
       renderer.attach(made.wrapped.canvas);
       open(made.wrapped, renderer, reading);
       void syncEffect();
+      // The loop is otherwise started by the pointer, a scroll or a switch of effect: a page that starts on an ambient
+      // effect (each drop-in file does) would stand on its first frame until the visitor moved the mouse.
+      schedule();
     } catch (error) {
       // `open` may have got as far as the session before it threw, so ask what stands now.
       if (liveSession()) teardown();

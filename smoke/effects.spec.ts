@@ -29,6 +29,7 @@ import {
   watchErrors,
   type CssRect,
   type Flake,
+  setSettings,
 } from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -1425,20 +1426,15 @@ test.describe('criterion 8: flakes are round, soft and never on content', () => 
     });
   }
 
-  test('a drawn flake is round, as wide as its diameter, soft-edged and a little short of solid at its middle', async ({
-    page,
-  }) => {
-    await open(page);
-    await scrollTo(page, 0);
-    await step(page, 1);
-    await choose(page, 'snow');
-    await step(page, 12.5);
-    const lit = await shot(page);
-    const all = (await snowIn(page, []))?.flakes ?? [];
-    await effects(page, false);
-    await page.waitForFunction(() => window.site?.state().wrapped === false);
-    await settle(page);
-    const plain = await shot(page);
+  /** The flakes that are alone in the open, falling and not stretched, looked at whole: each is round, soft and translucent. */
+  async function expectRound(
+    page: Page,
+    plain: Buffer,
+    lit: Buffer,
+    all: Flake[],
+    least: number,
+    every = false,
+  ): Promise<void> {
     // Flakes in the open: falling, well inside the view, and no other flake within a flake and a half of its radius.
     const alone = all.filter(
       (f, i) =>
@@ -1451,15 +1447,14 @@ test.describe('criterion 8: flakes are round, soft and never on content', () => 
         f.y < 760 &&
         all.every((g, j) => j === i || Math.hypot(f.x - g.x, f.y - g.y) > f.r + g.r + 14),
     );
-    // Fewer than before the wind: at 12.5 s a gust may be blowing, and the flakes it blows fast are drawn stretched and left out.
-    expect(alone.length, 'isolated falling flakes in the view').toBeGreaterThan(8);
-    // The smallest, a middle one and the largest of those, each looked at over bare ground.
+    expect(alone.length, 'isolated falling flakes in the view').toBeGreaterThan(least);
+    // The smallest, a middle one and the largest of those, each looked at over bare ground; or, with `every`, each of them.
     const bySize = [...alone].sort((a, b) => a.r - b.r);
-    const picked = [bySize[0], bySize[Math.floor(bySize.length / 2)], bySize[bySize.length - 1]];
+    const picked = every ? bySize : [bySize[0], bySize[Math.floor(bySize.length / 2)], bySize[bySize.length - 1]];
     const shapes = [];
     for (const f of picked) shapes.push({ f, s: await flakeShape(page, plain, lit, f, GROUND, SNOW, 2) });
     const clean = shapes.filter((x) => x.s.clean);
-    expect(clean.length, 'flakes over bare ground, of the three picked').toBeGreaterThanOrEqual(2);
+    expect(clean.length, 'flakes over bare ground, of those picked').toBeGreaterThanOrEqual(2);
     for (const { f, s } of clean) {
       const label = `flake r=${f.r.toFixed(2)} at ${f.x.toFixed(1)},${f.y.toFixed(1)}`;
       // Round: its width and height are each its diameter, within a pixel, and are one another's within 18%.
@@ -1476,6 +1471,49 @@ test.describe('criterion 8: flakes are round, soft and never on content', () => 
       expect(s.centre, `${label}: brightness at its middle`).toBeGreaterThan(0.85);
       expect(s.centre, `${label}: brightness at its middle`).toBeLessThan(0.99);
     }
+  }
+
+  test('a drawn flake is round, as wide as its diameter, soft-edged and a little short of solid at its middle', async ({
+    page,
+  }) => {
+    await open(page);
+    await scrollTo(page, 0);
+    await step(page, 1);
+    await choose(page, 'snow');
+    await step(page, 12.5);
+    const lit = await shot(page);
+    const all = (await snowIn(page, []))?.flakes ?? [];
+    await effects(page, false);
+    await page.waitForFunction(() => window.site?.state().wrapped === false);
+    await settle(page);
+    const plain = await shot(page);
+    // Fewer than before the wind: at 12.5 s a gust may be blowing, and the flakes it blows fast are drawn stretched and left out.
+    await expectRound(page, plain, lit, all, 8);
+  });
+
+  // The flakes start still, and a still flake's way (atan2 of a zero velocity) is not a number on every GPU: drawn with
+  // it, a flake filled its whole quad, a square, until its first step gave it a velocity.
+  test('on the first frame, before any step, a still flake is drawn round and not as its square quad', async ({
+    page,
+  }) => {
+    await open(page);
+    await scrollTo(page, 0);
+    await step(page, 1);
+    // No glints: every isolated flake is looked at here, and a glint's star is wider than its flake.
+    await setSettings(page, 'snow', { glints: 0 });
+    await choose(page, 'snow');
+    const lit = await shot(page);
+    const all = (await snowIn(page, []))?.flakes ?? [];
+    expect(
+      all.filter((f) => f.mode === 0).every((f) => f.vx === 0 && f.vy === 0),
+      'every falling flake is still on the first frame',
+    ).toBe(true);
+    await effects(page, false);
+    await page.waitForFunction(() => window.site?.state().wrapped === false);
+    await settle(page);
+    const plain = await shot(page);
+    // The flakes start spread over the hero, whose chart lines are not bare ground: every isolated one is looked at.
+    await expectRound(page, plain, lit, all, 8, true);
   });
 });
 

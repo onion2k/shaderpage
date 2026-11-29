@@ -733,6 +733,8 @@ export function flakeShape(
     for (let y = cy - reach; y <= cy + reach; y++) {
       for (let x = cx - reach; x <= cx + reach; x++) {
         if (x < 0 || y < 0 || x >= q.width || y >= q.height) continue;
+        // The same circle that `clean` was read in: the square's corners reach past it, onto content it never looked at.
+        if (Math.hypot(x + 0.5 - flake.x * scale, y + 0.5 - flake.y * scale) > reach) continue;
         if (share(x, y) >= 0.5) {
           bright++;
           x0 = Math.min(x0, x);

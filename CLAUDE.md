@@ -17,7 +17,7 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
 - `npm run check:quick`: Prettier check, `tsc` for `src/` and for the tooling, ESLint (type-aware), then Vitest.
   It is the pre-commit hook (`.githooks/pre-commit`, wired by `npm install` through `prepare`).
 - `npm run check`: the quick check, then `build`, then `smoke` (which includes the perf, look and drop-in specs). About
-  6 s for the quick check and 9 min for the whole (703 unit and 380 smoke tests), on this Mac.
+  6 s for the quick check and 9 min for the whole (703 unit and 389 smoke tests), on this Mac.
 - Each on its own: `format` / `format:check`, `typecheck`, `lint`, `test` (Vitest, `test/**/*.test.ts`), `build`
   (typecheck, Vite, then `build:drop`), `preview`.
 - `npm run build:drop`: the nine drop-in files, `dist/fx/fx-<id>.js`, and `fx/README.md` copied to `dist/fx/README.md`
@@ -217,7 +217,9 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   events); settings by attribute (clamped; an unknown name or a value that is not a number is warned of and ignored); a
   light and a dark ground (the lit effects); a gradient ground; a second script does nothing and says so; the host page:
   a fixed header held at 0 in every frame of a wheel scroll, `body`'s box as the plain page puts it, a fixed element inside
-  `data-fx-root`; a page that changes a style every frame (measured again every frame, and inside the frame gate).
+  `data-fx-root`; a page that changes a style every frame (measured again every frame, and inside the frame gate); each
+  ambient effect drawn frame after frame before the pointer has moved (counted as GPU submits: it stood on its first
+  frame until the mouse moved, since only a pointer, a scroll or a switch of effect started the loop).
 - Widths 1280, 390 and 320 (held for overflow and by pictures at 320 and 1280), and 200% zoom (held for overflow
   at 640 by 400 only).
 
@@ -238,7 +240,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   criteria 8 and 9 and the control. (`smoke/live.spec.ts`): the real-time loop. (`smoke/effects.spec.ts`): the effects
   plan's criteria 1 to 14: the menu and its keyboard, switching in place, ambient frames and none when off, every
   effect compiling, each new effect moving, content left alone, contrast as drawn over the whole view, godrays and neon
-  blocked, cobwebs tearing and returning, snow settling as flakes, blown by a held gust, lifted off a card's edge by a strong one, and glinting (on a card's edge and a heading's letters, never over a glyph or slab pixel, round and soft) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
+  blocked, cobwebs tearing and returning, snow settling as flakes, blown by a held gust, lifted off a card's edge by a strong one, and glinting (on a card's edge and a heading's letters, never over a glyph or slab pixel, round and soft, round on the first frame too, while every flake is still) and brushing and scrolling, text on the ground drawn as the plain page draws it (snow, water, smoke, and the lights and webs unchanged), water resting on a heading's letters, smoke going round cards, water
   running down the page and never inside a solid cell. (`smoke/settings.spec.ts`): the settings plan's criteria 1, 3 to
   7, 9 and 10. `test/settings.test.ts` holds criterion 2's defaults against the old constants and each slot to the
   thing its shader reads.
