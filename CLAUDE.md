@@ -3,9 +3,9 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect) and `plans/dissolve-ink-garden.md` (three more effects: Dissolve, Ink bleed, Garden); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect) and `plans/dissolve-ink-garden.md` (three more effects: Dissolve, Ink bleed, Garden) and `plans/quiet-effects.md` (three quiet ones: Shadows, Paper, Dappled shade); they say what was built and why.
 
-Updated on 2026-11-29 after the pass of `plans/dissolve-ink-garden.md` (Dissolve, Ink bleed and Garden; twelve effects). Where a thing does not exist, this file says so: read it as "not yet", not as
+Updated on 2026-11-30 after the pass of `plans/quiet-effects.md` (Shadows, Paper and Dappled shade; fifteen effects). Where a thing does not exist, this file says so: read it as "not yet", not as
 "not wanted". The guardrails kit is not installed; the
 rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held to, and
 `~/.claude/rules/websites.md` is read when the site's files are (WCAG 2.2 AAA less 3.1.3 to 3.1.6).
@@ -16,10 +16,10 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
 - `npm run check:quick`: Prettier check, `tsc` for `src/` and for the tooling, ESLint (type-aware), then Vitest.
   It is the pre-commit hook (`.githooks/pre-commit`, wired by `npm install` through `prepare`).
 - `npm run check`: the quick check, then `build`, then `smoke` (which includes the perf, look and drop-in specs). About
-  6 s for the quick check and 9 min for the whole (797 unit and 457 smoke tests), on this Mac.
+  6 s for the quick check and 9 min for the whole (838 unit and 529 smoke tests), on this Mac.
 - Each on its own: `format` / `format:check`, `typecheck`, `lint`, `test` (Vitest, `test/**/*.test.ts`), `build`
   (typecheck, Vite, then `build:drop`), `preview`.
-- `npm run build:drop`: the twelve drop-in files, `dist/fx/fx-<id>.js`, and `fx/README.md` copied to `dist/fx/README.md`
+- `npm run build:drop`: the fifteen drop-in files, `dist/fx/fx-<id>.js`, and `fx/README.md` copied to `dist/fx/README.md`
   (`tools/build-drop.ts`). `npm run drop`: builds, then runs the drop-in specs (`drop-files`, `drop`, `host`, `light`).
   `drop:update` builds and writes the `drop` key of `smoke/perf-baseline.json` (`DROP_UPDATE=1`, `drop-files.spec.ts`);
   `perf:update` keeps that key as it was.
@@ -44,7 +44,7 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   brochure's `measure.ts`, its token reading (`--ground` and `TINTS`) and `onState`, which it turns into the control's
   words and the menu's choice. Two more files touch the DOM beside `main.ts`, each in one job only: `src/menu.ts` (the
   effect menu's button, panel and radios, made from the catalog, and the chosen effect's settings under them, made from
-  `settings.ts`: a range and its value in words for each, and Reset; beside the radios from 48rem wide; arrows, Escape
+  `settings.ts`: a range and its value in words for each, and Reset; beside the radios from 48rem wide, and the radios in two columns read down from 64rem (`grid-template-rows: repeat(8, auto)`, so a sixteenth effect needs that number moved); arrows, Escape
   and outside click; what a choice or a setting does is the core's, through `choose` and one `setSetting`, which keeps
   each effect's values for the visit and saves nothing) and `src/measure.ts` (reads the page's blocks as rectangles in page coordinates; it only reads).
 - `src/fx/`: the generic effect core, which knows no page and no effect by name. `mount.ts`: `mount({ root, modules,
@@ -60,7 +60,7 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   four pointer hooks, and `hold`, `tubes`, `webs` for the test API). `effects/<id>.ts`: one module per effect, each
   importing only its own `.wgsl` (and, for snow, smoke, water, dissolve, ink and garden, its GPU kit), so that a bundle of one module carries
   one effect: held by `test/fx-isolation.test.ts`, which builds each module on its own and reads the output for the
-  other eleven's shader text. `busy(now)` lets an effect that is not ambient (Dissolve, Ink bleed) ask for frames while
+  other fourteen's shader text. `busy(now)` lets an effect that is not ambient (Dissolve, Ink bleed) ask for frames while
   something of its own moves, worked out from its clock rules, never read from the GPU; `frame.ts` draws the tick it
   stops in. `feed.ts`: `feedPointer`, the stepped pointer `site.sweep` uses, outside the core so no drop-in file carries it. The core's `ground()` returns `{ colour, blocked }` and is read before the page is wrapped; a
   `blocked` reason (a background image or gradient) refuses every masked effect (`failed`, so the menu shows it, and one
@@ -82,7 +82,7 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   `fx:state` event; it drives the page's own toggle (`data-fx-control`: `hidden` off once effects can run, `aria-pressed`)
   and adds no button. `decide.ts`: what it decides, pure and unit-tested (`decideStart`, `parseAttributes`: `data-<setting>`
   held to the range and step of `SETTINGS`, an unknown or non-numeric one warned of and ignored; `controlView`; and the
-  console lines `effectsOffLine`, `alreadyRunningLine`, `rootLine`). `<id>.ts` (twelve): each calls `start` with its one
+  console lines `effectsOffLine`, `alreadyRunningLine`, `rootLine`). `<id>.ts` (fifteen): each calls `start` with its one
   `fx/effects/<id>` module, and is the entry of one built file. No test API, no dynamic import, no other request.
 - `tools/build-drop.ts`: one Vite library build for each effect (`iife`, WGSL stripped as the app's is), written to
   `dist/fx/fx-<id>.js`, then `fx/README.md` copied beside them. `fx/README.md`: the readme for a page's author; its words
@@ -92,9 +92,9 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   `light.html` (white, a fixed header, a sticky aside, cards, a form, long), `dark.html` (the same on the brochure's
   dark), `root.html` (`data-fx-root`, with a fixed element inside and one outside), `control.html` (`data-fx-control`),
   `gradient.html` (a gradient on `body`), `two.html` (two scripts), and `minimal.html` (the core with no drop-in file).
-- `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the twelve effects, their labels, and which
-  are ambient, masked and brighten the ground: said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
-  `preference.ts` (what the effects state should be from the reduced-motion setting and whether the visitor has used the
+- `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the fifteen effects, their labels, and which
+  are ambient, masked, brighten the ground (lighten a dark one or shade a light one) and still (no motion of their own: Shadows and Paper): said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
+  `preference.ts` (what the effects state should be from the reduced-motion setting, whether the effect is still (a still one is on under reduced motion), and whether the visitor has used the
   control), `frame.ts` (per frame: expire, ease, say whether to draw and whether to ask for more; an ambient effect
   always asks), `uniforms.ts` (the one uniform layout, packed; 568 floats, ending in `params`, the drawn effect's settings),
   `settings.ts` (each effect's settings, said once: label, range, step, default, words, whether it rebuilds a
@@ -111,7 +111,10 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   mask, the hash, the cap helpers; joined in front of each), `ripples.wgsl`, `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
   `smoke.wgsl`, `water.wgsl`, `neon.wgsl`, `caustics.wgsl`, `rain.wgsl`, `dissolve.wgsl` (the page with holes where grains are away, and
   the layer of loose grains over it), `ink.wgsl`, `garden.wgsl` (moss, sprouts and flowers from the growth texture, no
-  compute), `halo.wgsl` (the distance field of the
+  compute), `shadows.wgsl` (a contact shadow from the texture's alpha, a 16-tap blur on a fixed spiral offset away from
+  the light, none from text and none near it), `paper.wgsl` (grain and fibres from page coordinates), `dapple.wgsl`
+  (two layers of hashed leaves and broad clumps of canopy, fixed to the view; sun on a dark ground, shade on a light
+  one), `halo.wgsl` (the distance field of the
   content mask, by jump flooding, made on each upload for an effect that brightens the ground), `solid.wgsl` (a
   simulation's solid grid) `snow-flakes.wgsl` (snow's instanced flake quads, shaded and stretched along their velocity, and their glints, into an RGBA layer: coverage, coverage times shade, glint) `dissolve-grains.wgsl` (the loose grains as instanced squares, in index order), and the compute files `dissolve-step.wgsl`
   (recycle, breakup, the claim rule: clear, reserve, claim, `step_grains`; positions in page cells, so `floor` is the
@@ -242,6 +245,13 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   sand; ink only from content and only into wet paper, none in solid cells; dried ink stops drawing and fades to the
   unwetted view; the garden grows under a still pointer and in a still view, not while scrolling, and is kept across
   switching, off and on, and scrolling; each the same every run (all held). Touch is not tested.
+- Shadows, Paper and Dappled shade (`smoke/quiet-effects.spec.ts`, `plans/quiet-effects.md`): reduced motion in the
+  brochure (plain at load; a still effect chosen stays on through the setting changing); the drop-in under reduced
+  motion (`drop.spec.ts`: `fx-shadows.js` and `fx-paper.js` start on, `fx-dapple.js` starts off); Shadows and Paper draw
+  nothing at rest; a shadow under each card and the hero button and none above; none within 5 CSS px of text at every
+  setting at its highest; the light's angle moves it; Paper fixed to the page and at most 8 levels; Dappled shade moving,
+  still with Breeze at ×0, and fixed to the view under a scroll (all held). Card insides and text on the ground are held
+  with the other effects' in `effects.spec.ts`, contrast as drawn there and in `light.spec.ts`.
 
 ## Gates
 
@@ -251,7 +261,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   its slab-edge cap read from its `.wgsl` file, and that each brightness setting is multiplied in before those caps; and no colour literal in `site.css` or `index.html`),
   criterion 13 (`test/motion.test.ts`: no animation, transition, keyframes or smooth scrolling outside a
   `prefers-reduced-motion: no-preference` block, in `src/styles/*.css` and any `<style>`), criterion 14 and the
-  effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens), `test/fx-isolation.test.ts` (a bundle of one effect module holds that effect's shaders and none of the other eleven's). The effects plan's unit
+  effect sums, and `test/wgsl-minify.test.ts` (the minified shaders read as the same tokens), `test/fx-isolation.test.ts` (a bundle of one effect module holds that effect's shaders and none of the other fourteen's). The effects plan's unit
   tests: `catalog`, `boxes`, `colour`, `light`, `webs`, `sim`, `snow`, `smoke`, `water`, `rain`, `field`, `dissolve`, `ink`, `garden`, and each
   shader's struct against the shared layout (`wgsl-layout.test.ts`).
 - **Smoke** (`smoke/plain.spec.ts`): criterion 1, the plain page with script off; and the form with script on.
@@ -272,11 +282,11 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   work moves a 95th percentile past 25 ms for any effect.
 - **Look** (`smoke/look.spec.ts`, scenes in `smoke/look-scenes.ts`, pictures in `smoke/screens/`): the two plain
   pictures (script off, 320 and 1280, `maxDiffPixels: 0`, Playwright's default `threshold` 0.2, so a 1-level change
-  to the ground does not move them) and 33 canvas pictures at ratio 2, time stepped: rest, a shockwave 0.35 s after a
+  to the ground does not move them) and 39 canvas pictures at ratio 2, time stepped: rest, a shockwave 0.35 s after a
   press, mid-scroll (criterion 6's recipe) and a keyboard focus ring, each at 1280 and 390; the effects control on,
   off and unavailable, header only, at 1280 and 320; each of the eight new effects at 1280 after a fixed time (3 s for
   Godrays, Cobwebs, Neon, Caustics and Rain, 4 s for Smoke and fire, 10 s for Water, 30 s for Snow); the menu open at
-  320; the menu open with Snow's settings at 320 and 1280; snow and water at 390; Dissolve, Ink bleed and Garden at 1280 and 390. `maxDiffPixels: 0` and `threshold: 0`: ten fresh loads of each
+  320; the menu open with Snow's settings at 320 and 1280; snow and water at 390; Dissolve, Ink bleed and Garden at 1280 and 390; Shadows (scrolled to 700), Paper and Dappled shade (3 s) at 1280 and 390. `maxDiffPixels: 0` and `threshold: 0`: ten fresh loads of each
   scene moved 0 pixels (measurement in the spec's header). This Mac's Chrome, GPU and fonts only. A change meant to
   move them: `npm run look:update`, then look at each.
 - **Drop-in** (`npm run drop`; the plan's criteria 1 to 13): `smoke/drop-files.spec.ts` reads each built file as text (one
@@ -286,7 +296,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   text at 7:1 and a slab's edge at 3:1 as drawn); `smoke/host.spec.ts` is the core with no drop-in file. The `test/` side
   holds the pure parts: `drop-decide`, `drop-checks`, `pins`, `fx-ground`, `fx-ground-mode`, `fx-tints`,
   `fx-wrap-style`, `fx-measure`, `fx-isolation`.
-- **Drop-in frame gate** (`smoke/frames.spec.ts`, second half): each of the twelve files on `fixtures/light.html` at 2560 by
+- **Drop-in frame gate** (`smoke/frames.spec.ts`, second half): each of the fifteen files on `fixtures/light.html` at 2560 by
   1600, held to the same gate as the brochure's (median gap at most 17.5 ms, 95th centile at most 25 ms, set-up under
   300 ms from `DOMContentLoaded`), best of up to five windows.
 - **Perf** (`smoke/perf.spec.ts`, baseline `smoke/perf-baseline.json`, judging `test/perf-judging.ts`): three scenes
@@ -300,7 +310,7 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   111,923 and 37,024 after the effects with the WGSL stripped; 29,892 and 11,544 before the effects, and 151,751 and 50,326 with the effects before the strip; 140,238 and 47,337 since the drop-in, which put `pins.ts` and the
   console lines in the brochure's bundle): not over the baseline plus 10%, written in the baseline file. The effects plan
   held the total under 60 kB gzipped before any is split out; it is at 60.6, and the line moved with the budget. The baseline's `drop` key holds each drop-in
-  file on its own the same way (raw and gzip, plus 10%); written again on 2026-11-29 for the three new effects, in gzipped bytes: ripples 18,365, godrays 18,645, cobwebs 21,097, snow 26,168, smoke 24,567, water 24,376, neon 19,819, caustics 18,430, rain 18,975, dissolve 24,845, ink 23,276, garden 21,381 (raw 46,614 to 70,866). Every file carries every effect's settings table, so a new effect grows them all. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
+  file on its own the same way (raw and gzip, plus 10%); written again on 2026-11-29 for the three new effects, in gzipped bytes: ripples 18,365, godrays 18,645, cobwebs 21,097, snow 26,168, smoke 24,567, water 24,376, neon 19,819, caustics 18,430, rain 18,975, dissolve 24,845, ink 23,276, garden 21,381 (raw 46,614 to 70,866); and on 2026-11-30 for the three quiet effects alone, by hand, so that the other twelve's budgets were not raised: shadows 18,743, paper 18,958, dapple 19,111. With the quiet effects' settings tables the other twelve measured 18,647 to 26,482, inside their budgets. Every file carries every effect's settings table, so a new effect grows them all. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
   the frame gate above, which times frames and not script.
 - `npm run build` runs `tsc` then Vite; the build links the stylesheets and bundles `main.ts`.
 
@@ -366,7 +376,7 @@ says the figure before and after.
 - **No drop-in look pictures.** The drop-in files run on the real clock and take no test API, so what they
   draw is not deterministic: they are held by what is measured and not by a picture. The brochure's pictures are unchanged by the drop-in work (0
   pixels).
-- **The brochure loads all twelve effects on a first visit**: 60,595 gzip bytes. Loading each on demand was offered and
+- **The brochure loads all fifteen effects on a first visit**: about 63,000 gzip bytes (60,595 before the quiet effects; the budget, 66,655, is unchanged and the baseline's `download` key was not written again). Loading each on demand was offered and
   not chosen (2026-11-29). It carries `pins.ts` and the console lines too, unused on the brochure.
 - **Dissolve moves the content itself**, as Rain does, while grains are loose: it is held instead by being exact at rest
   (0 pixels) once every grain is home. Grains drift by default (Chris, 2026-11-29); a grain inside the cloud is boxed in by
@@ -378,6 +388,16 @@ says the figure before and after.
   tests (the brightest content that bleeds); on a host page it bleeds the page's own colours. Flowers stand only where
   content has open ground above it; between tight lines of text the next line covers their heads. The garden's grid
   stops at 16,000 CSS px of page, and after a reflow a plant may sit under content (hidden). Not tested.
+- **The still effects stay on under reduced motion** (`plans/quiet-effects.md`, decision 1): Shadows and Paper have no
+  motion of their own, so `fx-shadows.js` and `fx-paper.js` start on in a reduced-motion browser. Whether a visitor who
+  asked for reduced motion is content with that is not tested. Dappled shade moves and is off, as every other effect.
+- **The quiet effects on a host page.** Shadows casts from anything painted, so a page's own `box-shadow` is doubled and
+  a fixed header casts on the page beneath it (said in the readme; not tried). On `light.html` the ground within 5 CSS
+  px of text is shaded by at most 1 level (luminance 0.9911, measured): "none near text" (criterion 7) is held on the
+  brochure only. On a light ground Dappled shade's shade is not held back beside text (`SHADE_NEAR_MAX` is its whole
+  `SHADE_MAX`, as a white clearing round every line read as halos): it keeps near-black ink at 7:1 and paler type is the
+  host's own. Dappled shade's contrast is measured at its highest settings at stepped times, with no hook holding the
+  pattern over a heading (the plan's criterion 15 named one; the caps are per pixel, so the times stand in for it).
 - **Rain moves pixels.** It bends the page beneath its drops by up to 6 CSS px, so text under a drop is displaced, and it
   is the one effect that criterion 5 (content left alone) does not hold.
 - **Simulation state is lost on resize.** Snow, smoke and water are made again at the new grid size (and when their

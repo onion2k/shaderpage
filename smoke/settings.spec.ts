@@ -269,6 +269,9 @@ const scenes: Partial<Record<EffectId, Record<string, Scene>>> &
   dissolve: { default: swiped },
   ink: { default: wetted(2), fades: wetted(14) },
   garden: { default: tended },
+  shadows: { default: seconds(1) },
+  paper: { default: seconds(1) },
+  dapple: { default: seconds(2) },
 };
 
 async function picture(page: Page, id: EffectId, values: Record<string, number>, scene: Scene): Promise<Buffer> {

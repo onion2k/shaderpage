@@ -746,7 +746,18 @@ test.describe('criterion 4: each new effect moves by itself', () => {
 });
 
 test.describe('criterion 5: content is left alone', () => {
-  for (const id of ['godrays', 'cobwebs', 'neon', 'caustics', 'smoke', 'water'] as const) {
+  // Shadows, Paper and Dappled shade too (plans/quiet-effects.md, criteria 7, 10 and 13).
+  for (const id of [
+    'godrays',
+    'cobwebs',
+    'neon',
+    'caustics',
+    'smoke',
+    'water',
+    'shadows',
+    'paper',
+    'dapple',
+  ] as const) {
     test(`${id}: every pixel inside each card, inset by 4 CSS px, is the plain page's`, async ({ page }) => {
       await open(page);
       await scrollTo(page, 600);
@@ -784,21 +795,41 @@ test.describe('criterion 6: contrast as drawn, over the whole view', () => {
     caustics: undefined,
     water: undefined,
   };
-  const seconds: Record<string, number> = { godrays: 3, neon: 3, smoke: 3, caustics: 3, water: 10 };
-  for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const) {
+  const seconds: Record<string, number> = {
+    godrays: 3,
+    neon: 3,
+    smoke: 3,
+    caustics: 3,
+    water: 10,
+    shadows: 1,
+    paper: 1,
+    dapple: 3,
+  };
+  // The quiet effects (plans/quiet-effects.md, criteria 8, 12 and 15) with every setting at its highest.
+  const highest: Record<string, Record<string, number> | undefined> = {
+    shadows: { depth: 16, softness: 24, strength: 2, angle: 45 },
+    paper: { grain: 2, fibres: 2, size: 1 },
+    dapple: { strength: 2, leaf: 200, breeze: 2 },
+  };
+  for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water', 'shadows', 'paper', 'dapple'] as const) {
     for (const at of [0, 700]) {
       test(`${id} at scroll ${at}: all ground within 6 CSS px of content, over the whole view, is under the cap`, async ({
         page,
       }) => {
         await open(page);
         const plain = await rest(page, at);
+        const most = highest[id];
+        if (most) await setSettings(page, id, most);
         await choose(page, id);
         const hold = holds[id];
         if (hold) await page.evaluate(([x, y]) => window.site?.light(x, y), hold);
         await step(page, seconds[id]);
         const lit = await shot(page);
-        // The effect really is drawn: far from content the picture has it in it.
-        expect((await diff(page, plain, lit)).count, 'pixels the effect changed').toBeGreaterThan(2000);
+        // The effect really is drawn: far from content the picture has it in it (Shadows only beside what casts, and the
+        // first view at 0 has the hero button and the header).
+        expect((await diff(page, plain, lit)).count, 'pixels the effect changed').toBeGreaterThan(
+          id === 'shadows' ? 500 : 2000,
+        );
         const view: CssRect[] = [{ x: 0, y: 0, width: 1280, height: 800 }];
         // The pale slabs are not what the near-content cap is held for: text on the ground, rules, links and the like are.
         const slabs = await rectsOf(page, '.card, .button, #hello-form input, #hello-form button');
@@ -1632,6 +1663,10 @@ test.describe('criterion 5, extended: text on the ground is left alone', () => {
     { id: 'neon', seconds: 3 },
     { id: 'caustics', seconds: 3 },
     { id: 'cobwebs', seconds: 3 },
+    // plans/quiet-effects.md, criteria 7, 10 and 13.
+    { id: 'shadows', seconds: 1 },
+    { id: 'paper', seconds: 1 },
+    { id: 'dapple', seconds: 3 },
   ];
   for (const { id, seconds } of cases) {
     for (const at of [0, 1500]) {

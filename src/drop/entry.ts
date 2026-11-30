@@ -60,6 +60,7 @@ export function start(module: EffectModule): void {
     existing: false,
     has: probe(),
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    still: module.info.still,
   });
   let current: FxState = {
     effect: id,

@@ -14,6 +14,9 @@ import { cobwebsModule } from './fx/effects/cobwebs';
 import { dissolveModule } from './fx/effects/dissolve';
 import { feedPointer } from './fx/feed';
 import { gardenModule } from './fx/effects/garden';
+import { shadowsModule } from './fx/effects/shadows';
+import { paperModule } from './fx/effects/paper';
+import { dappleModule } from './fx/effects/dapple';
 import { godraysModule } from './fx/effects/godrays';
 import { inkModule } from './fx/effects/ink';
 import { neonModule } from './fx/effects/neon';
@@ -43,6 +46,9 @@ const REGISTRY = [
   dissolveModule,
   inkModule,
   gardenModule,
+  shadowsModule,
+  paperModule,
+  dappleModule,
 ];
 
 function wireHello(): void {

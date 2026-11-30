@@ -30,4 +30,6 @@ export const TINTS: Partial<Record<EffectId, TintTokens>> = {
   ink: { tint: 'text' },
   // Moss and stems in the one colour, petals in the other.
   garden: { tint: 'moss', tint2: 'petal' },
+  // Flecks of sun on a dark ground, and the leaves' shade on a light one: the shader picks by the ground's mode.
+  dapple: { tint: 'sun', tint2: 'leaf' },
 };

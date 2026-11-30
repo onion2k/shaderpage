@@ -25,6 +25,9 @@ describe('the catalog', () => {
       'dissolve',
       'ink',
       'garden',
+      'shadows',
+      'paper',
+      'dapple',
     ]);
   });
 
@@ -36,15 +39,26 @@ describe('the catalog', () => {
     expect(DEFAULT_EFFECT).toBe('ripples');
   });
 
-  it('makes every effect but Ripples, Dissolve and Ink bleed ambient', () => {
-    expect(EFFECTS.filter((e) => !e.ambient).map((e) => e.id)).toEqual(['ripples', 'dissolve', 'ink']);
+  it('makes every effect but Ripples, Dissolve, Ink bleed, Shadows and Paper ambient', () => {
+    expect(EFFECTS.filter((e) => !e.ambient).map((e) => e.id)).toEqual([
+      'ripples',
+      'dissolve',
+      'ink',
+      'shadows',
+      'paper',
+    ]);
+  });
+
+  it('says Shadows and Paper are still, and no other is (plans/quiet-effects.md)', () => {
+    expect(EFFECTS.filter((e) => e.still).map((e) => e.id)).toEqual(['shadows', 'paper']);
+    for (const e of EFFECTS) if (e.still) expect(e.ambient, e.id).toBe(false);
   });
 
   it('masks every effect but Ripples and Rain', () => {
     expect(EFFECTS.filter((e) => !e.masked).map((e) => e.id)).toEqual(['ripples', 'rain']);
   });
 
-  it('says Godrays, Smoke, Water, Neon, Caustics, Ink bleed and Garden brighten the ground, and no other does', () => {
+  it('says Godrays, Smoke, Water, Neon, Caustics, Ink bleed, Garden and the three quiet effects change the ground, and no other does', () => {
     expect(EFFECTS.filter((e) => e.brightens).map((e) => e.id)).toEqual([
       'godrays',
       'smoke',
@@ -53,6 +67,9 @@ describe('the catalog', () => {
       'caustics',
       'ink',
       'garden',
+      'shadows',
+      'paper',
+      'dapple',
     ]);
   });
 

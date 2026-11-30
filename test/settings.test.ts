@@ -33,6 +33,9 @@ const labels: Record<EffectId, string[]> = {
   dissolve: ['Brush', 'Breaks at', 'Gravity', 'Comes back after'],
   ink: ['Brush', 'Spread', 'Dries in', 'Fades after'],
   garden: ['Flowers after', 'Reading counts', 'Sway'],
+  shadows: ['Depth', 'Softness', 'Strength', 'Light from'],
+  paper: ['Grain', 'Fibres', 'Grain size'],
+  dapple: ['Strength', 'Leaf size', 'Breeze'],
 };
 
 const wgsl = (name: string) => readFileSync(new URL(`../src/effects/${name}.wgsl`, import.meta.url), 'utf8');
@@ -44,7 +47,7 @@ describe('the catalog of settings', () => {
         SETTINGS[id].map((s) => s.label),
         id,
       ).toEqual(labels[id]);
-    expect(EFFECTS.reduce((n, e) => n + SETTINGS[e.id].length, 0)).toBe(40); // the settings plan's 29, and Dissolve's four, Ink's four and Garden's three (plans/dissolve-ink-garden.md)
+    expect(EFFECTS.reduce((n, e) => n + SETTINGS[e.id].length, 0)).toBe(50); // the settings plan's 29, Dissolve's four, Ink's four and Garden's three (plans/dissolve-ink-garden.md), and Shadows' four, Paper's three and Dappled shade's three (plans/quiet-effects.md)
   });
 
   it('has each default inside its range and on a step from the lowest', () => {
@@ -207,6 +210,16 @@ describe('each slot is read by the shader for the thing its setting says (a sett
     'rain.bend': /len\s*>\s*u\.params\[0\]\.z/,
     'ink.fades': /u\.time - dried - u\.params\[0\]\.x/,
     'garden.sway': /let sway = u\.params\[0\]\.x\s*\*/,
+    'shadows.depth': /let depth = u\.params\[0\]\.x;/,
+    'shadows.softness': /let soft = u\.params\[0\]\.y;/,
+    'shadows.strength': /SHADOW_MAX\s*\*\s*u\.params\[0\]\.z/,
+    'shadows.angle': /let angle = u\.params\[0\]\.w\s*\*\s*DEG;/,
+    'paper.grain': /GRAIN_MAX\s*\*\s*u\.params\[0\]\.x/,
+    'paper.fibres': /FIBRE_MAX\s*\*\s*u\.params\[0\]\.y/,
+    'paper.size': /grain\(p \/ u\.params\[0\]\.z\)/,
+    'dapple.strength': /select\(sun \* SUN_MAX, shade \* SHADE_MAX, light\) \* u\.params\[0\]\.x/,
+    'dapple.leaf': /let size = u\.params\[0\]\.y;/,
+    'dapple.breeze': /let t = u\.time \* u\.params\[0\]\.z;/,
   };
 
   it('pins every setting that has a slot, and no other', () => {

@@ -46,6 +46,7 @@ const px = (v: number) => `${plain(v)} px`;
 const seconds = (v: number) => `${plain(v)} s`;
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const level = (v: number) => plain(v);
+const degrees = (v: number) => `${plain(v)}°`;
 
 function make(
   name: string,
@@ -129,6 +130,22 @@ export const SETTINGS: Record<EffectId, readonly Setting[]> = {
     make('grows', 'Flowers after', [5, 60, 1, 20], seconds, { note: 'Of the pointer held still' }),
     make('reading', 'Reading counts', [0, 1, 0.05, 0.5], percent),
     make('sway', 'Sway', [0, 2, 0.05, 1], times, { slot: 0 }),
+  ],
+  shadows: [
+    make('depth', 'Depth', [1, 16, 1, 4], px, { slot: 0 }),
+    make('softness', 'Softness', [2, 24, 1, 10], px, { slot: 1 }),
+    make('strength', 'Strength', [0, 2, 0.05, 1], times, { slot: 2 }),
+    make('angle', 'Light from', [-45, 45, 5, 0], degrees, { slot: 3, note: '0° is straight above' }),
+  ],
+  paper: [
+    make('grain', 'Grain', [0, 2, 0.05, 1], times, { slot: 0 }),
+    make('fibres', 'Fibres', [0, 2, 0.05, 1], times, { slot: 1 }),
+    make('size', 'Grain size', [1, 4, 0.25, 1.5], px, { slot: 2 }),
+  ],
+  dapple: [
+    make('strength', 'Strength', [0, 2, 0.05, 1], times, { slot: 0 }),
+    make('leaf', 'Leaf size', [40, 200, 5, 90], px, { slot: 1 }),
+    make('breeze', 'Breeze', [0, 2, 0.05, 1], times, { slot: 2 }),
   ],
 };
 

@@ -472,3 +472,21 @@ footer li a {
     border-left: var(--rule) solid var(--edge);
   }
 }
+
+/* Where the view is wider still, the radios stand in two columns, so that every effect shows at a desk's size with no
+   scrolling of the panel (fifteen rows of a target's height no longer fit under the header at 800 tall). */
+@media (min-width: 64rem) {
+  .panel {
+    grid-template-columns: 2fr 1fr;
+    width: min(60rem, 100%);
+  }
+
+  /* Down the first column and then the second, so that the order read is the order the arrow keys take. */
+  .panel fieldset {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(8, auto);
+    grid-auto-flow: column;
+    gap: 0 1rem;
+  }
+}

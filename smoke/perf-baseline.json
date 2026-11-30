@@ -104,6 +104,24 @@
       "gzipBytes": 21381,
       "budgetRawBytes": 59660,
       "budgetGzipBytes": 23520
+    },
+    "shadows": {
+      "rawBytes": 47866,
+      "gzipBytes": 18743,
+      "budgetRawBytes": 52653,
+      "budgetGzipBytes": 20618
+    },
+    "paper": {
+      "rawBytes": 48551,
+      "gzipBytes": 18958,
+      "budgetRawBytes": 53407,
+      "budgetGzipBytes": 20854
+    },
+    "dapple": {
+      "rawBytes": 48877,
+      "gzipBytes": 19111,
+      "budgetRawBytes": 53765,
+      "budgetGzipBytes": 21023
     }
   }
 }
