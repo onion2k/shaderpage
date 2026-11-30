@@ -1,6 +1,6 @@
 # The ground a host page shows: read from what covers the page, not only from the root's ancestors
 
-State: agreed 2026-11-30.
+State: landed on main at 466febd, 2026-11-30.
 
 ## Context
 
