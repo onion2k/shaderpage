@@ -6,6 +6,7 @@
 // caps are floors here, and the helpers are the same ones with `floor` set.
 import { expect, test, type Page } from '@playwright/test';
 import { luminanceFloor } from '../test/contrast';
+import { openFx } from './drop-site';
 import { capReport, choose, diff, settle, shot, slabEdgeReport, step, type CssRect } from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -185,3 +186,85 @@ test('the content mask carries over to a light page: black text seeds the distan
   const [far] = (await page.evaluate((p) => window.site?.halo(p, 'text'), [open])) ?? [0];
   expect(far, 'the field over open ground').toBeGreaterThanOrEqual(47);
 });
+
+// plans/covering-ground.md, criterion 3: the lit effects on a page whose ground is a white sheet over a teal body
+// (fixtures/sheet.html), through the drop-in files, in real time. The ground is the sheet's, so the same holds as on a
+// white page: the ground changes by at least 8 levels, and text keeps 7:1 and a slab's edge 3:1 as drawn. The teal
+// header and footer are not ground (they are drawn as they are), so only the sheet's pixels are read.
+for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const) {
+  test(`sheet.html with ${id}: the sheet's ground changes by at least 8 levels, and text keeps 7:1 and a slab's edge 3:1`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const frames = (n: number) =>
+      page.evaluate(async (count) => {
+        for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      }, n);
+    // The plain picture is the same page at rest in the canvas, Ripples with nothing pressed, as drop.spec.ts does.
+    await openFx(page, 'sheet.html', 'ripples');
+    await frames(5);
+    const plain = await shot(page);
+
+    await openFx(page, 'sheet.html', id);
+    await page.mouse.move(1100, 650);
+    const stir = async () => {
+      if (id === 'smoke' || id === 'water') {
+        // Water is poured by a press; smoke is stirred by the pointer's move.
+        if (id === 'water') await page.mouse.down();
+        for (let i = 0; i < 6; i++) await page.mouse.move(300 + i * 90, 250 + (i % 2) * 60);
+        if (id === 'water') await page.mouse.up();
+      }
+      await frames(20);
+    };
+    let lit = await shot(page);
+    let d = await diff(page, plain, lit);
+    for (let attempt = 0; attempt < 40 && d.maxDelta < 8; attempt++) {
+      await stir();
+      lit = await shot(page);
+      d = await diff(page, plain, lit);
+    }
+    expect(d.maxDelta, 'the largest change to any pixel, in levels').toBeGreaterThanOrEqual(8);
+
+    const slabs = await rectsOf(page, '.card, input, button, header, footer');
+    // The sheet in the view: below the header, which is teal and not ground.
+    const sheet: CssRect[] = [{ x: 0, y: 104, width: 1280, height: 696 }];
+    let overText = 0;
+    let overEdge = 0;
+    let checked = Infinity;
+    let checkedEdge = Infinity;
+    for (let sample = 0; sample < 3; sample++) {
+      if (sample > 0) {
+        await stir();
+        lit = await shot(page);
+      }
+      const r = await capReport(page, plain, lit, {
+        rects: sheet,
+        scale: 2,
+        ground: [255, 255, 255],
+        cap: TEXT_FLOOR,
+        reach: 5,
+        slabs,
+        floor: true,
+      });
+      const e = await slabEdgeReport(page, plain, lit, {
+        slabs,
+        scale: 2,
+        ground: [255, 255, 255],
+        cap: SLAB_FLOOR,
+        reach: 2,
+        floor: true,
+      });
+      overText += r.over;
+      overEdge += e.over;
+      checked = Math.min(checked, r.checked);
+      checkedEdge = Math.min(checkedEdge, e.checked);
+    }
+    console.log(
+      `sheet ${id}: largest change ${d.maxDelta} levels; near text ${checked} pixels checked, ${overText} under the floor; beside a slab ${checkedEdge} checked, ${overEdge} under`,
+    );
+    expect(checked, 'ground pixels near text that were checked').toBeGreaterThan(1000);
+    expect(overText, 'pixels near text under the 7:1 floor').toBe(0);
+    expect(checkedEdge, 'ground pixels beside a slab that were checked').toBeGreaterThan(200);
+    expect(overEdge, 'pixels beside a slab under the 3:1 floor').toBe(0);
+  });
+}

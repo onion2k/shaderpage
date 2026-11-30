@@ -13,6 +13,8 @@ import {
   controlView,
   decideStart,
   effectsOffLine,
+  foreignImages,
+  foreignImagesLine,
   parseAttributes,
   CONTROL_ATTRIBUTE,
   ROOT_ATTRIBUTE,
@@ -73,6 +75,9 @@ export function start(module: EffectModule): void {
   let announced: string | null = null;
   let control: HTMLElement | null = null;
   let shown = false;
+  // The root once it is known, and whether the images left out of the canvas have been said (once for a page).
+  let wrappedRoot: HTMLElement | null = null;
+  let imagesSaid = false;
   // The control is not touched until the first decision is in: the effect is wanted before it is standing.
   let settled = false;
 
@@ -84,6 +89,17 @@ export function start(module: EffectModule): void {
       announced = next.reason;
       // A ground that cannot be drawn flat is said by the core, in its own line.
       if (next.reason !== GROUND_BLOCKED) console.info(effectsOffLine(next.reason));
+    }
+    if (next.running && !imagesSaid && wrappedRoot) {
+      imagesSaid = true;
+      const count = foreignImages(
+        Array.from(wrappedRoot.querySelectorAll('img'), (img) => ({
+          currentSrc: img.currentSrc,
+          crossorigin: img.hasAttribute('crossorigin'),
+        })),
+        location.origin,
+      );
+      if (count > 0) console.info(foreignImagesLine(count));
     }
     if (changed) document.dispatchEvent(new CustomEvent<FxState>('fx:state', { detail: { ...next } }));
   }
@@ -143,6 +159,7 @@ export function start(module: EffectModule): void {
       publish({ ...current, on: false, reason: why });
       return;
     }
+    wrappedRoot = root;
     const controlSelector = script?.getAttribute(CONTROL_ATTRIBUTE);
     control = controlSelector ? found(controlSelector, CONTROL_ATTRIBUTE) : null;
     control?.addEventListener('click', () => void fx.toggle());

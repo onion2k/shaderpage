@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A host page with a sheet</title>
+    <!--
+      plans/covering-ground.md: a host page whose visible ground is painted by a wrapper, not by `body`. The body is teal
+      and a white <main> covers about 85% of the page, with a teal header and footer outside it (the shape of a retail
+      site's page, built from the plan's account of it and nothing copied). One script tag at the foot is written by the
+      loader below, as on the other fixtures: ?fx=<id>, and any ?data-<setting>=<n> as an attribute of the tag.
+        ?swap     replaces <main> with a new white <main> one second after the page loads, as a single-page app does.
+        ?nested   puts <main> inside a grey wrapper that holds it with a margin: the nested case of the plan.
+      Two <img> come from another origin than the page's ([::1], where the tests open it at localhost, which the dev server
+      answers on, and not on 127.0.0.1), and are written by the script below, since the page's own origin is not known until it is open.
+    -->
+    <style>
+      body {
+        margin: 0;
+        font: 18px/1.5 sans-serif;
+        background: #00a295;
+        color: #000;
+      }
+      header,
+      footer {
+        background: #00a295;
+        color: #000;
+        padding: 24px;
+      }
+      header {
+        display: flex;
+        gap: 24px;
+        align-items: center;
+        min-height: 56px;
+      }
+      header a,
+      footer a {
+        color: #000;
+        padding: 12px 4px;
+      }
+      footer {
+        min-height: 150px;
+      }
+      main {
+        display: block;
+        background: #fff;
+        min-height: 2000px;
+        padding: 24px;
+      }
+      .grey {
+        background: #ddd;
+        padding: 48px 64px;
+      }
+      .card {
+        border: 1px solid #000;
+        background: #eef2f7;
+        padding: 16px;
+        margin: 16px 0;
+        max-width: 560px;
+      }
+      section {
+        min-height: 600px;
+      }
+      img {
+        display: block;
+        width: 240px;
+        height: 120px;
+        margin: 16px 0;
+      }
+      input {
+        font: inherit;
+        padding: 8px;
+        border: 1px solid #000;
+      }
+      button {
+        font: inherit;
+        padding: 8px 16px;
+        border: 1px solid #000;
+        background: #fff;
+        color: #000;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Sheet</strong>
+      <a href="#one">One</a>
+      <a href="#two">Two</a>
+    </header>
+    <div id="mount">
+      <main id="sheet">
+        <section id="one">
+          <h1>A page on a sheet</h1>
+          <p>Black text on a white sheet, which sits on a teal page. The sheet is the page's ground.</p>
+          <div class="card">
+            <h2>First card</h2>
+            <p>A card with a border and a pale ground of its own.</p>
+          </div>
+          <form id="form">
+            <label>Your name <input id="name" name="name" /></label>
+            <button id="send" type="submit">Send</button>
+          </form>
+          <hr />
+          <div class="card">
+            <h2>Second card</h2>
+            <p>Another, below the rule.</p>
+          </div>
+        </section>
+        <section id="two">
+          <h2>Two</h2>
+          <p>Two pictures, each from another site than this page.</p>
+          <img id="pic-a" alt="A blue disc on a pale square" />
+          <img id="pic-b" alt="The same, from another address" />
+          <p id="end">The end.</p>
+        </section>
+      </main>
+    </div>
+    <footer>
+      <p>Footer, on teal.</p>
+      <a href="#one">Back to the top</a>
+    </footer>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var port = location.port ? ':' + location.port : '';
+        document.getElementById('pic-a').src = location.protocol + '//[::1]' + port + '/fixtures/sheet.svg?a';
+        document.getElementById('pic-b').src = location.protocol + '//[::1]' + port + '/fixtures/sheet.svg?b';
+        var mountEl = document.getElementById('mount');
+        if (q.has('nested')) {
+          var grey = document.createElement('div');
+          grey.className = 'grey';
+          mountEl.parentNode.insertBefore(grey, mountEl);
+          grey.appendChild(mountEl);
+        }
+        if (q.has('swap')) {
+          setTimeout(function () {
+            var old = document.getElementById('sheet');
+            var next = document.createElement('main');
+            next.id = 'sheet';
+            next.innerHTML = old.innerHTML;
+            old.replaceWith(next);
+            window.swapped = performance.now();
+          }, 1000);
+        }
+      })();
+    </script>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var tag = '<script src="/dist/fx/fx-' + (q.get('fx') || 'ripples') + '.js" defer';
+        q.forEach(function (v, k) {
+          if (k.indexOf('data-') === 0) tag += ' ' + k + '="' + v.replace(/"/g, '&quot;') + '"';
+        });
+        document.write(tag + '></' + 'script>');
+      })();
+    </script>
+  </body>
+</html>

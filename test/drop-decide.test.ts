@@ -6,6 +6,8 @@ import {
   controlView,
   decideStart,
   effectsOffLine,
+  foreignImages,
+  foreignImagesLine,
   parseAttributes,
   rootLine,
   roundToStep,
@@ -142,6 +144,36 @@ describe('the console lines, as the readme words them', () => {
     );
     expect(rootLine('data-fx-control', '(', 'invalid')).toBe(
       '[fx] data-fx-control="(" is not a valid selector; it is ignored.',
+    );
+  });
+});
+
+describe('images from other sites (plans/covering-ground.md, criterion 8)', () => {
+  const here = 'http://localhost:5182';
+  const img = (currentSrc: string, crossorigin = false) => ({ currentSrc, crossorigin });
+  it('counts an image on another origin with no crossorigin attribute', () => {
+    expect(foreignImages([img('http://127.0.0.1:5182/a.svg'), img('https://cdn.example.com/b.png')], here)).toBe(2);
+  });
+  it('does not count the page’s own origin, a crossorigin image, or a data or blob address', () => {
+    expect(
+      foreignImages(
+        [
+          img('http://localhost:5182/a.svg'),
+          img('https://cdn.example.com/b.png', true),
+          img('data:image/svg+xml,%3Csvg%3E'),
+          img('blob:http://localhost:5182/1'),
+          img(''),
+        ],
+        here,
+      ),
+    ).toBe(0);
+  });
+  it('says one image and many images in the readme’s words', () => {
+    expect(foreignImagesLine(23)).toBe(
+      '[fx] 23 images come from another site and are not drawn while the effect is on (the browser leaves them out of the canvas).',
+    );
+    expect(foreignImagesLine(1)).toBe(
+      '[fx] 1 image comes from another site and is not drawn while the effect is on (the browser leaves it out of the canvas).',
     );
   });
 });

@@ -17,7 +17,19 @@ import { FLAKE_BYTES, FLAKES, FLAKES_MAX, FLAKES_MIN } from '../src/effects/snow
 import { luminanceCap, luminanceFloor, parseHex } from '../test/contrast';
 import { arm, decided, openFx, setUpMs } from './drop-site';
 import { best, BUDGET, round } from './frame-gate';
-import { brightShare, capReport, diff, patchMeans, REMOVALS, shot, slabEdgeReport, type CssRect } from './site';
+import {
+  brightShare,
+  capReport,
+  diff,
+  expectRest,
+  patchMeans,
+  regionDiff,
+  REMOVALS,
+  shot,
+  slabEdgeReport,
+  textOnGround,
+  type CssRect,
+} from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 
@@ -1132,4 +1144,200 @@ test.describe('a page that changes a style every frame', () => {
       expect(scrolled.p95, `${id} scrolling: 95th percentile gap`).toBeLessThanOrEqual(BUDGET.p95Gap);
     });
   }
+});
+
+// ------------------------------------------------------------------------ a ground painted by a wrapper (covering-ground)
+
+// plans/covering-ground.md: fixtures/sheet.html has a teal `body` and a white <main> over about 85% of the page, so the
+// ground the page shows is the sheet's, not the body's. Read from the root and its ancestors alone, the drop-in took the
+// ground to be teal, counted the whole sheet as one slab, and drew its opaque white over every flake.
+test.describe('a ground painted by a wrapper, not by body (plans/covering-ground.md)', () => {
+  test.use({ deviceScaleFactor: 1 });
+  const MARK = 'data-htmlgpu-fx';
+  const OPEN_WHITE: CssRect = { x: 620, y: 300, width: 620, height: 480 };
+  const WHITE = 'rgb(255, 255, 255)';
+  const CLEAR = 'rgba(0, 0, 0, 0)';
+
+  /** What main and the page say of themselves, while the effect is on and after. */
+  const sheetState = (page: Page) =>
+    page.evaluate((mark) => {
+      const main = document.querySelector('main');
+      return {
+        marked: Array.from(document.querySelectorAll(`[${mark}="ground"]`)).map((e) => e.localName),
+        mainMark: main?.getAttribute(mark) ?? null,
+        mainBackground: main ? getComputedStyle(main).backgroundColor : null,
+        html: document.documentElement.getAttribute(mark),
+        sheets: document.adoptedStyleSheets.length,
+        anyMark: document.querySelectorAll(`[${mark}]`).length,
+      };
+    }, MARK);
+
+  /** Pictures of the open white of the sheet until enough of it differs from `plain`, as snow's flakes make it; at most `seconds`. */
+  async function flakesOver(page: Page, plain: Buffer, seconds = 14): Promise<number> {
+    let differing = 0;
+    for (let i = 0; i < seconds * 2 && differing <= 200; i++) {
+      await page.waitForTimeout(500);
+      differing = (await regionDiff(page, plain, await shot(page), [OPEN_WHITE], 0, 1)).differing;
+    }
+    return differing;
+  }
+
+  test('criterion 2: snow over a white sheet on a teal body draws flakes over the open white, and leaves the text as it is', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openFx(page, 'sheet.html', 'ripples');
+    await frames(page, 5);
+    const plain = await shot(page);
+    const { logs, errors } = await openFx(page, 'sheet.html', 'snow');
+    await page.mouse.move(1200, 120);
+    const differing = await flakesOver(page, plain);
+    console.log(`sheet.html snow: ${differing} pixels differ from the plain page in the open white`);
+    expect(differing, 'pixels of the sheet’s open white that snow changed').toBeGreaterThan(200);
+    // The text on the sheet keeps its 7:1: black, drawn exactly as the plain page draws it. (Snow is not capped beside
+    // text as the lit effects are, so the ground beside a letter is not held; the letters are.)
+    const lit = await shot(page);
+    const text = await textOnGround(page, plain, lit, [[0, 0, 0]], await rectsOf(page, '.card, input, button'), 1);
+    expect(text.text, 'black text pixels on the sheet').toBeGreaterThan(500);
+    expect(text.differing, `text pixels drawn differently (first at ${JSON.stringify(text.where)})`).toBe(0);
+    expect(logs.filter((l) => !/images? come/.test(l))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('criterion 4: while it runs, main is marked as the ground and clear; turned off, no mark, no sheet, and main is white again', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        (window as unknown as { __body: string }).__body = document.body.outerHTML;
+      });
+    });
+    await openFx(page, 'sheet.html', 'snow');
+    expect(await sheetState(page)).toMatchObject({
+      marked: ['main'],
+      mainMark: 'ground',
+      mainBackground: CLEAR,
+      html: 'masked',
+      sheets: 1,
+    });
+    await page.evaluate(() => window.fx?.off());
+    await frames(page, 3);
+    expect(await sheetState(page)).toEqual({
+      marked: [],
+      mainMark: null,
+      mainBackground: WHITE,
+      html: null,
+      sheets: 0,
+      anyMark: 0,
+    });
+    expect(
+      await page.evaluate(() => document.body.outerHTML === (window as unknown as { __body: string }).__body),
+      'the body is the same as it was',
+    ).toBe(true);
+    // And again: five turns leave nothing behind.
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => window.fx?.on());
+      await frames(page, 2);
+      expect((await sheetState(page)).marked).toEqual(['main']);
+      await page.evaluate(() => window.fx?.off());
+      await frames(page, 2);
+    }
+    expect((await sheetState(page)).anyMark).toBe(0);
+  });
+
+  test('criterion 5: Ripples, which paints no ground of its own, leaves main its background, and the page at rest is the plain page', async ({
+    page,
+  }) => {
+    await openFx(page, 'sheet.html', 'ripples');
+    await frames(page, 5);
+    const state = await sheetState(page);
+    expect(state.mainBackground).toBe(WHITE);
+    expect(state.html).toBe('on');
+    const on = await shot(page);
+    await page.evaluate(() => window.fx?.off());
+    await frames(page, 5);
+    const off = await shot(page);
+    expectRest(await diff(page, off, on));
+  });
+
+  test('criterion 6: a main that the page replaces is marked within two frames, and flakes are drawn over it again', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openFx(page, 'sheet.html', 'ripples', { query: '' });
+    await frames(page, 5);
+    const plain = await shot(page);
+    // Counts animation frames from the page's start, and notes the frame the replacement was seen in and the frame the
+    // new main was first found marked.
+    await page.addInitScript(() => {
+      let n = 0;
+      let seen = -1;
+      let marked = -1;
+      const tick = () => {
+        n++;
+        const w = window as unknown as { swapped?: number; __swap: { seen: number; marked: number } };
+        if (w.swapped !== undefined && seen < 0) seen = n;
+        const el = document.getElementById('sheet');
+        if (seen >= 0 && marked < 0 && el?.getAttribute('data-htmlgpu-fx') === 'ground') marked = n;
+        w.__swap = { seen, marked };
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await openFx(page, 'sheet.html', 'snow', { query: '&swap' });
+    await page.waitForFunction(() => (window as unknown as { swapped?: number }).swapped !== undefined, undefined, {
+      timeout: 10_000,
+    });
+    await frames(page, 6);
+    const swap = await page.evaluate(() => (window as unknown as { __swap: { seen: number; marked: number } }).__swap);
+    console.log(`swap: replacement seen in frame ${swap.seen}, new main marked in frame ${swap.marked}`);
+    expect(swap.marked, 'the new main was found marked').toBeGreaterThan(0);
+    expect(swap.marked - swap.seen, 'frames from the replacement to its mark').toBeLessThanOrEqual(2);
+    const state = await sheetState(page);
+    expect(state.marked, 'one main marked, the old one gone').toEqual(['main']);
+    expect(state.mainBackground).toBe(CLEAR);
+    expect(await page.evaluate(() => window.fx?.state().running)).toBe(true);
+    const differing = await flakesOver(page, plain);
+    console.log(`sheet.html?swap snow: ${differing} pixels differ in the open white after the swap`);
+    expect(differing, 'pixels of the new sheet’s open white that snow changed').toBeGreaterThan(200);
+  });
+
+  test('the nested case: a grey wrapper round the sheet is cleared too, and its margin is drawn as the new ground, inside the margin only', async ({
+    page,
+  }) => {
+    // The plain page: the grey is seen round the white sheet, and the header is teal.
+    await openFx(page, 'sheet.html', 'ripples', { query: '&nested' });
+    await page.evaluate(() => window.fx?.off());
+    await frames(page, 5);
+    const plain = await shot(page);
+    const at: [number, number][] = [
+      [30, 400],
+      [640, 40],
+      [640, 230],
+    ];
+    const [plainMargin, plainHeader] = await patchMeans(page, plain, at, 3, 1);
+    expect(plainMargin, 'the grey margin on the plain page').toBeCloseTo(221, 0);
+
+    await openFx(page, 'sheet.html', 'snow', { query: '&nested' });
+    const state = await sheetState(page);
+    expect(state.marked.length, 'the grey wrapper and the sheet are both carriers').toBe(2);
+    const lit = await shot(page);
+    const [margin, header] = await patchMeans(page, lit, at, 3, 1);
+    // The margin is the sheet's white now (flakes may brighten or shade it a little); the teal header is still teal.
+    expect(margin, 'the margin as drawn').toBeGreaterThan(236);
+    expect(header, 'the header as drawn').toBeCloseTo(plainHeader, -1);
+  });
+
+  test('criterion 8: two pictures from other sites are counted in one line; a page with none says nothing', async ({
+    page,
+  }) => {
+    const { logs } = await openFx(page, 'sheet.html', 'ripples');
+    await frames(page, 5);
+    expect(logs.filter((l) => /image/.test(l))).toEqual([
+      'info: [fx] 2 images come from another site and are not drawn while the effect is on (the browser leaves them out of the canvas).',
+    ]);
+    const plain = await openFx(page, 'light.html', 'ripples');
+    await frames(page, 5);
+    expect(plain.logs.filter((l) => /image/.test(l))).toEqual([]);
+  });
 });

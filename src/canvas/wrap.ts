@@ -23,6 +23,8 @@ export interface Wrapped {
   sheet: CSSStyleSheet;
   /** Set where `site` was made from `body`'s children, which unwrapping puts back. */
   taken?: Taken;
+  /** The elements marked as the page's ground (`data-htmlgpu-fx="ground"`), which unwrapping unmarks. */
+  carriers: Set<HTMLElement>;
 }
 
 export interface WrapOptions {
@@ -32,6 +34,8 @@ export interface WrapOptions {
   ground: Colour;
   /** The effect to be drawn paints its own ground. */
   masked: boolean;
+  /** The elements below the root that paint the ground the page shows (src/fx/ground.ts): marked while wrapped. */
+  carriers?: readonly HTMLElement[];
 }
 
 /** The wrap's stylesheet, made once: it is adopted by the document while a page is in the canvas and let go after. A
@@ -49,6 +53,29 @@ function wrapSheet(): CSSStyleSheet {
 function css({ r, g, b }: Colour): string {
   const n = (v: number) => Math.round(v * 255);
   return `rgb(${n(r)} ${n(g)} ${n(b)})`;
+}
+
+/**
+ * Marks exactly `found` as the elements that paint the page's ground, and unmarks any that were and are not: the mark is
+ * what the sheet's rule clears under a masked effect. Says whether anything changed.
+ */
+export function setCarriers(wrapped: Pick<Wrapped, 'carriers'>, found: readonly HTMLElement[]): boolean {
+  let changed = false;
+  for (const el of wrapped.carriers) {
+    if (!found.includes(el)) {
+      el.removeAttribute(FX_ATTR);
+      wrapped.carriers.delete(el);
+      changed = true;
+    }
+  }
+  for (const el of found) {
+    if (!wrapped.carriers.has(el)) {
+      el.setAttribute(FX_ATTR, 'ground');
+      wrapped.carriers.add(el);
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /** Says whether the effect drawn paints its own ground, while the page is in the canvas. */
@@ -138,6 +165,7 @@ export function wrap(target: HTMLElement, options: WrapOptions): Wrapped {
 
   let site = target;
   let taken: Taken | undefined;
+  const carriers = new Set<HTMLElement>();
   const canvas = document.createElement('canvas');
   const container = document.createElement('div');
   try {
@@ -156,9 +184,10 @@ export function wrap(target: HTMLElement, options: WrapOptions): Wrapped {
     document.documentElement.setAttribute(FX_ATTR, options.masked ? 'masked' : 'on');
     parent.insertBefore(canvas, site);
     move(container, site, null);
+    setCarriers({ carriers }, options.carriers ?? []);
   } catch (error) {
-    // Nothing is left half done: what was moved is put back, and the stylesheet and the attribute go.
-    undo({ canvas, container, site, sheet: added, taken });
+    // Nothing is left half done: what was moved is put back, and the stylesheet and the attributes go.
+    undo({ canvas, container, site, sheet: added, taken, carriers });
     throw error;
   }
 
@@ -167,11 +196,13 @@ export function wrap(target: HTMLElement, options: WrapOptions): Wrapped {
     ? place.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
     : scroll;
   refocus(focus);
-  return { canvas, container, site, sheet: added, taken };
+  return { canvas, container, site, sheet: added, taken, carriers };
 }
 
 /** Puts the nodes back where they were and takes the wrap's own parts out of the document. */
-function undo({ canvas, site, sheet: added, taken }: Wrapped): void {
+function undo({ canvas, site, sheet: added, taken, carriers }: Wrapped): void {
+  // A carrier the page has removed since is unmarked all the same: taking an attribute off a detached node is harmless.
+  setCarriers({ carriers }, []);
   if (taken) {
     // Each node goes back before the script it stood in front of, in the order it had; the new root is left empty.
     const body = document.body;
