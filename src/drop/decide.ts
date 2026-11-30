@@ -3,8 +3,11 @@
 // DOM, the console and `window` are entry.ts's; nothing here reads them, so each rule is held by a unit test.
 import type { EffectId } from '../effects/catalog';
 import { startsOn } from '../effects/preference';
-import { findSetting } from '../effects/settings';
+import { findSetting, roundToStep } from '../effects/settings';
+
 import { support, type Has } from '../canvas/support';
+
+export { roundToStep };
 
 /** What every line the script writes to the console begins with. */
 export const TAG = '[fx]';
@@ -59,14 +62,6 @@ export interface Parsed {
   values: Record<string, number>;
   /** One line for each attribute that was ignored. */
   warnings: string[];
-}
-
-/** A value held to `min` and `max` and rounded to the nearest `step` from `min`, with the float noise taken off. */
-export function roundToStep(value: number, min: number, max: number, step: number): number {
-  const held = Math.min(max, Math.max(min, value));
-  const decimals = (String(step).split('.')[1] ?? '').length;
-  const rounded = Number((min + Math.round((held - min) / step) * step).toFixed(decimals));
-  return Math.min(max, Math.max(min, rounded));
 }
 
 /**

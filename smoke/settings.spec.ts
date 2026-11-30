@@ -404,7 +404,9 @@ test.describe('criterion 4: the counts', () => {
 });
 
 test.describe('criterion 5: settings are kept for the visit', () => {
-  test('across switching effect, and across effects off and on; a reload starts at the defaults', async ({ page }) => {
+  test('across switching effect, and across effects off and on; a reload of a plain address starts at the defaults (one that carries them: smoke/link.spec.ts)', async ({
+    page,
+  }) => {
     await open(page);
     await choose(page, 'snow');
     await openMenu(page);

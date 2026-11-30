@@ -186,3 +186,11 @@ export function paramsFor(
   }
   return into;
 }
+
+/** A value held to `min` and `max` and rounded to the nearest `step` from `min`, with the float noise taken off. */
+export function roundToStep(value: number, min: number, max: number, step: number): number {
+  const held = Math.min(max, Math.max(min, value));
+  const decimals = (String(step).split('.')[1] ?? '').length;
+  const rounded = Number((min + Math.round((held - min) / step) * step).toFixed(decimals));
+  return Math.min(max, Math.max(min, rounded));
+}

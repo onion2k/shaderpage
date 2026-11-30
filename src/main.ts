@@ -28,6 +28,7 @@ import { waterModule } from './fx/effects/water';
 import type { GroundReading } from './fx/ground';
 import { mount, type Tints } from './fx/mount';
 import { reply } from './hello';
+import { readLink, writeLink } from './link';
 import { measureBlocks } from './measure';
 import { createMenu, type Menu } from './menu';
 import type { SiteHooks } from './test-api';
@@ -107,6 +108,10 @@ function start(): void {
   const held = testMode && params.get('test') !== 'live' ? heldClock() : undefined;
   // `?test&break=snow` makes that effect's shader text invalid, so that a failed build can be seen in the menu.
   const broken = testMode ? params.get('break') : null;
+  // `?effect=snow&wind=1.5` opens on that effect with those settings; what could not be read is said, once each.
+  const link = readLink(location.search);
+  for (const line of link.lines) console.warn(line);
+  const first = link.effect ?? DEFAULT_EFFECT;
   const sources = broken && isEffectId(broken) ? { [broken]: 'this is not a shader' } : undefined;
 
   // What the menu shows of the core's state: told on every change, so it acts only on what is new.
@@ -123,6 +128,7 @@ function start(): void {
     clock: held ?? realClock(),
     stepped: held !== undefined,
     sources,
+    first,
     onState: ({ wanted, reason, effect, failed }) => {
       menu?.show(reason === null);
       if (reason !== null) {
@@ -153,16 +159,35 @@ function start(): void {
     },
   });
 
-  menu = createMenu((id) => void fx.choose(id), {
-    values: (id) => fx.settings(id),
-    set: (id, name, value) => fx.setSetting(id, name, value),
-    reset: (id) => {
-      for (const s of SETTINGS[id]) fx.setSetting(id, s.name, s.default);
-      menu?.refresh(id);
+  for (const [name, value] of Object.entries(link.values)) fx.setSetting(first, name, value);
+
+  // The address follows the visitor: rewritten, never added to, on a choice and on a slider let go. Where effects
+  // cannot run the menu is hidden and nothing is written.
+  function writeAddress(): void {
+    if (fx.state().reason !== null) return;
+    const id = fx.state().effect;
+    const to = writeLink(location.search, location.hash, id, fx.settings(id));
+    if (to !== location.search + location.hash) history.replaceState(history.state, '', location.pathname + to);
+  }
+
+  menu = createMenu(
+    (id) =>
+      void fx.choose(id).then(() => {
+        writeAddress();
+      }),
+    {
+      values: (id) => fx.settings(id),
+      set: (id, name, value) => fx.setSetting(id, name, value),
+      reset: (id) => {
+        for (const s of SETTINGS[id]) fx.setSetting(id, s.name, s.default);
+        menu?.refresh(id);
+        writeAddress();
+      },
+      commit: writeAddress,
     },
-  });
-  menu?.choose(DEFAULT_EFFECT);
-  shownEffect = DEFAULT_EFFECT;
+  );
+  menu?.choose(first);
+  shownEffect = first;
 
   const hooks: SiteHooks = {
     clock: held,
