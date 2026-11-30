@@ -22,6 +22,8 @@ export interface SettingsHooks {
   /** A value is to be applied: while a slider moves, or, for a count, once it is let go. */
   set(id: EffectId, name: string, value: number): void;
   reset(id: EffectId): void;
+  /** A slider has been let go (`change`), after any value it applied: the moment to rewrite the address. */
+  commit(id: EffectId): void;
 }
 
 export function createMenu(onPick: (id: EffectId) => void, settings: SettingsHooks): Menu | null {
@@ -115,6 +117,7 @@ export function createMenu(onPick: (id: EffectId) => void, settings: SettingsHoo
       });
       input.addEventListener('change', () => {
         if (s.rebuild) settings.set(id, s.name, Number(input.value));
+        settings.commit(id);
       });
       group.append(row);
       rows.set(s.name, { input, out });

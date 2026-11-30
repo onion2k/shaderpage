@@ -3,7 +3,7 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect) and `plans/dissolve-ink-garden.md` (three more effects: Dissolve, Ink bleed, Garden) and `plans/quiet-effects.md` (three quiet ones: Shadows, Paper, Dappled shade); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect) and `plans/dissolve-ink-garden.md` (three more effects: Dissolve, Ink bleed, Garden) and `plans/quiet-effects.md` (three quiet ones: Shadows, Paper, Dappled shade) and `plans/deep-link.md` (the effect and its settings in the address); they say what was built and why.
 
 Updated on 2026-11-30 after the pass of `plans/quiet-effects.md` (Shadows, Paper and Dappled shade; fifteen effects). Where a thing does not exist, this file says so: read it as "not yet", not as
 "not wanted". The guardrails kit is not installed; the
@@ -37,6 +37,12 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
   footer (docs link, Sources), all inside `<div id="site">`, the node that moves into the canvas. The words are `plans/shader-brochure-words.md`; `[n]` links go to `#source-n`.
 - `src/styles/tokens.css`: every colour, the font stack, the sizes, said once. `src/styles/site.css`: layout and
   look; it holds no colour literal. Both are linked from `index.html`, so they apply with script off.
+- `src/link.ts`: `readLink(search)` and `writeLink(search, hash, effect, values)`, pure: `?effect=<id>&<setting>=<value>`
+  (flat names, held to range and step by `roundToStep`, now in `settings.ts`), each name not read giving one `[fx] …` line
+  (`console.warn`). `main.ts` passes the link's effect to `mount` as `first`, sets its values before `start()`, and
+  rewrites the address with `history.replaceState` on a menu choice, a slider let go (`change`, the menu's `commit`
+  hook) and Reset; never on load, never from the test API, never where effects are unavailable. Only non-default
+  settings are written, and nothing for Ripples at its defaults; `test`, `break` and the `#hash` are kept.
 - `src/hello.ts`: `reply(name)`, the form's words (pure). `src/main.ts`: the brochure and nothing more: reveals the form,
   owns the effects control (three states: on and off as one toggle with `aria-pressed`, and unavailable, disabled with
   a note) and its note, the menu and the settings panel, the `?test` / `?test=live` wiring of `window.site` and
@@ -157,7 +163,9 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
 - `examples/`: two pages (`html_in_canvas_sphere_demo.html`, `webgpu2.html`) kept byte for byte as first written.
   Prettier, ESLint and `tsc` do not touch them. Do not edit them.
 - `plans/`: one file a plan, each with a `State:` line. Prettier does not touch them.
-- Nothing is persisted: there is no save, no storage and no random number in the plan.
+- Nothing is persisted: there is no save, no storage and no random number in the plan. The address carries the effect
+  and its settings (`plans/deep-link.md`), so a reload of a written address keeps them; a plain address starts at the
+  defaults.
 
 ## Model features
 
@@ -237,6 +245,11 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   `data-fx-root`; a page that changes a style every frame (measured again every frame, and inside the frame gate); each
   ambient effect drawn frame after frame before the pointer has moved (counted as GPU submits: it stood on its first
   frame until the mouse moved, since only a pointer, a scroll or a switch of effect started the loop).
+- A link (`smoke/link.spec.ts`): read with its settings held, menu and slider shown; written on a choice, a let-go and
+  Reset with `history.length` unchanged; reload keeps it; reduced motion (a moving effect plain, a still one on); bad
+  names ignored with a line each; `#section` kept; script off inert (all held). A linked effect that fails to build makes
+  all of Effects unavailable, as a drop-in's does (held; Chris, 2026-11-30). Not tested: no WebGPU with a link, reduced
+  motion changing while a linked effect is open, other browsers' limits on `replaceState`.
 - Widths 1280, 390 and 320 (held for overflow and by pictures at 320 and 1280), and 200% zoom (held for overflow
   at 640 by 400 only).
 - Dissolve, Ink bleed and Garden (`smoke/more-effects.spec.ts`, `plans/dissolve-ink-garden.md`): nothing drawn at rest

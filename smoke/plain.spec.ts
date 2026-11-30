@@ -32,6 +32,16 @@ test.describe('with script off', () => {
     }
   });
 
+  test('an address that carries ?effect= and its settings is the plain page, unchanged (plans/deep-link.md, criterion 9)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/?effect=snow&wind=1.5&flakes=3000');
+    await expect(page.locator('#effects')).toBeHidden();
+    await expect(page.locator('#menu')).toBeHidden();
+    await expect(page).toHaveScreenshot('plain-1280.png', { fullPage: true, maxDiffPixels: 0, threshold: 0 });
+  });
+
   test('hides the form, shows the sentence that stands in for it, and hides the effects control', async ({ page }) => {
     await expect(page.locator('#hello-form')).toBeHidden();
     await expect(page.locator('#hello-fallback')).toBeVisible();
