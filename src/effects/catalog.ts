@@ -17,13 +17,14 @@ export type EffectId =
   | 'garden'
   | 'shadows'
   | 'paper'
-  | 'dapple';
+  | 'dapple'
+  | 'stretch';
 
 export interface EffectInfo {
   id: EffectId;
   /** What the menu shows. */
   label: string;
-  /** Draws every frame while chosen, and not only while something moves. Ripples, Dissolve, Ink bleed, Shadows and Paper are not. */
+  /** Draws every frame while chosen, and not only while something moves. Ripples, Dissolve, Ink bleed, Shadows, Paper and Scroll stretch are not. */
   ambient: boolean;
   /** `#fx-page` has no ground of its own, so the texture's alpha says where the page has content. */
   masked: boolean;
@@ -55,6 +56,7 @@ export const EFFECTS: readonly EffectInfo[] = [
   { id: 'shadows', label: 'Shadows', ambient: false, masked: true, brightens: true, still: true },
   { id: 'paper', label: 'Paper', ambient: false, masked: true, brightens: true, still: true },
   { id: 'dapple', label: 'Dappled shade', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'stretch', label: 'Scroll stretch', ambient: false, masked: false, brightens: false, still: false },
 ];
 
 export const DEFAULT_EFFECT: EffectId = 'ripples';

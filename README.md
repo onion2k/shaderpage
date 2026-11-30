@@ -6,7 +6,7 @@ in.
 
 The project is two things built on one core (`src/fx/`):
 
-- **The brochure** (`index.html`): a demo page with a menu of fifteen effects and each effect's settings.
+- **The brochure** (`index.html`): a demo page with a menu of sixteen effects and each effect's settings.
 - **The standalone files**: one script per effect, `fx-<id>.js`, that can be dropped into any page.
 
 Both need Chrome 157 or later (HTML-in-Canvas and WebGPU). Anywhere else the page is left as it is.
@@ -33,6 +33,7 @@ with that effect running: `?effect=<id>`, then any of that effect's settings as 
 | Shadows           | [?effect=shadows&depth=12&softness=20&angle=-30](https://shader.ooer.com/?effect=shadows&depth=12&softness=20&angle=-30) | deep, soft shadows, lit from the upper left |
 | Paper             | [?effect=paper&grain=2&fibres=2](https://shader.ooer.com/?effect=paper&grain=2&fibres=2)                                 | the most grain and fibre                    |
 | Dappled shade     | [?effect=dapple&leaf=160&breeze=0.5](https://shader.ooer.com/?effect=dapple&leaf=160&breeze=0.5)                         | large leaves in a light breeze              |
+| Scroll stretch    | [?effect=stretch&stretch=1.5&split=0.5](https://shader.ooer.com/?effect=stretch&stretch=1.5&split=0.5)                   | more stretch, less colour split             |
 
 - An effect on its own opens at its usual settings: [https://shader.ooer.com/?effect=snow](https://shader.ooer.com/?effect=snow).
 - A `#section` goes on the end as usual: [https://shader.ooer.com/?effect=paper&grain=2#questions](https://shader.ooer.com/?effect=paper&grain=2#questions).
@@ -56,7 +57,7 @@ npm install
 npm run build
 ```
 
-The build writes fifteen files to `dist/fx/`, each a single classic script with nothing else to load, and copies the page
+The build writes sixteen files to `dist/fx/`, each a single classic script with nothing else to load, and copies the page
 author's readme beside them:
 
 | File             | Effect         |
@@ -76,6 +77,7 @@ author's readme beside them:
 | `fx-shadows.js`  | Shadows        |
 | `fx-paper.js`    | Paper          |
 | `fx-dapple.js`   | Dappled shade  |
+| `fx-stretch.js`  | Scroll stretch |
 
 Each is 18 to 27 kB gzipped. To build only these, without the brochure, run `npm run build:drop`.
 
@@ -97,7 +99,7 @@ The built files are committed in `dist/fx/`, so a page can load one straight fro
 <script src="https://cdn.jsdelivr.net/gh/onion2k/shaderpage@main/dist/fx/fx-snow.js" defer></script>
 ```
 
-Swap `fx-snow.js` for any of the fifteen. `@main` follows the branch and is cached by jsDelivr for up to about 12 hours;
+Swap `fx-snow.js` for any of the sixteen. `@main` follows the branch and is cached by jsDelivr for up to about 12 hours;
 put a commit hash or a tag in its place (`@ab67872`) for a file that does not change under you.
 
 Do not use a `raw.githubusercontent.com` link. GitHub serves those as `text/plain` with `X-Content-Type-Options:
@@ -145,7 +147,7 @@ npm run dev
 Then open a fixture page on the dev server with an effect chosen by `?fx=<id>`, for example
 `http://localhost:5182/fixtures/light.html?fx=snow`. The fixtures load the built files from `dist/fx/`, so build first.
 They are `light.html` (a white page), `dark.html`, `root.html` (`data-fx-root`), `control.html` (`data-fx-control`),
-`gradient.html` (a gradient background, which only Ripples and Rain run over) and `two.html` (two scripts).
+`gradient.html` (a gradient background, which only Ripples, Rain and Scroll stretch run over) and `two.html` (two scripts).
 
 ## Working on the project
 

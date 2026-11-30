@@ -48,9 +48,10 @@ const shockwave = (across: number) => async (page: Page) => {
   expect((await state(page)).ripples).toBeGreaterThanOrEqual(1);
 };
 
-/** Criterion 6's recipe: two wheel moves of 200 px, 0.1 s apart, and the frame after, when the scroll is past 0.5. */
+/** Criterion 6's recipe, with Scroll stretch chosen (plans/scroll-stretch.md): two wheel moves of 200 px, 0.1 s apart, and the frame after, when the scroll is past 0.5. */
 const midScroll = async (page: Page) => {
   await open(page);
+  await choose(page, 'stretch');
   const { width, height } = page.viewportSize()!;
   await page.mouse.move(width / 2, height / 2);
   await settle(page);

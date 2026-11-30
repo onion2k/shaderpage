@@ -1,7 +1,7 @@
 // The real-time loop, which `?test` (held clock, no loop) never runs: with `?test=live` the page has the real clock and
 // the real animation-frame loop, so these tests wait on conditions, never on a fixed time.
 import { expect, test, type Page } from '@playwright/test';
-import { open, state, watchErrors } from './site';
+import { choose, open, state, watchErrors } from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
@@ -57,8 +57,11 @@ test.describe('real time', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a wheel scroll distorts, then settles to exactly zero and the frames stop', async ({ page }) => {
+  test('a wheel scroll distorts (with Scroll stretch), then settles to exactly zero and the frames stop', async ({
+    page,
+  }) => {
     await open(page, { live: true });
+    await choose(page, 'stretch');
     await page.mouse.move(640, 400);
     await untilRest(page);
     const before = await state(page);

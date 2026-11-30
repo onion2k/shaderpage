@@ -49,7 +49,7 @@ test.describe('criterion 1: the settings show and work by keyboard', () => {
     await open(page);
     await openMenu(page);
     await expect(page.locator('#menu-panel [role="group"] .settings-title')).toHaveText('Ripples settings');
-    await expect(sliders(page)).toHaveCount(4);
+    await expect(sliders(page)).toHaveCount(3);
     for (const s of SETTINGS.ripples) {
       const slider = page.getByRole('slider', { name: s.label, exact: true });
       await expect(slider).toHaveCount(1);
@@ -256,7 +256,7 @@ const swiped: Scene = {
 
 const scenes: Partial<Record<EffectId, Record<string, Scene>>> &
   Record<EffectId, { default: Scene } & Record<string, Scene>> = {
-  ripples: { default: press, bend: scrolled },
+  ripples: { default: press },
   godrays: { default: seconds(3) },
   cobwebs: { default: seconds(2), regrow: torn },
   snow: { default: seconds(3), wind: blown },
@@ -272,6 +272,7 @@ const scenes: Partial<Record<EffectId, Record<string, Scene>>> &
   shadows: { default: seconds(1) },
   paper: { default: seconds(1) },
   dapple: { default: seconds(2) },
+  stretch: { default: scrolled, stretch: scrolled, split: scrolled },
 };
 
 async function picture(page: Page, id: EffectId, values: Record<string, number>, scene: Scene): Promise<Buffer> {
@@ -688,7 +689,7 @@ test.describe('criterion 9: off and reduced motion are unchanged', () => {
       await page.goto('/?test');
       await page.locator('#effects:not([hidden])').waitFor();
       await openMenu(page);
-      await expect(sliders(page)).toHaveCount(4);
+      await expect(sliders(page)).toHaveCount(3);
       await page.getByRole('slider', { name: 'Strength', exact: true }).press('End');
       await settle(page);
       expect((await state(page)).wrapped).toBe(false);

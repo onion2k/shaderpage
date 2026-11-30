@@ -63,7 +63,6 @@ export const SETTINGS: Record<EffectId, readonly Setting[]> = {
     make('strength', 'Strength', [0, 2, 0.05, 1], times, { slot: 0 }),
     make('speed', 'Speed', [0.5, 2, 0.05, 1], times, { slot: 1 }),
     make('life', 'Lasts', [1, 4, 0.1, RIPPLE_LIFE], seconds, { slot: 2 }),
-    make('bend', 'Scroll bend', [0, 2, 0.05, 1], times, { slot: 3 }),
   ],
   godrays: [
     make('brightness', 'Brightness', [0.25, 1.5, 0.05, 1], times, { slot: 0 }),
@@ -146,6 +145,10 @@ export const SETTINGS: Record<EffectId, readonly Setting[]> = {
     make('strength', 'Strength', [0, 2, 0.05, 1], times, { slot: 0 }),
     make('leaf', 'Leaf size', [40, 200, 5, 90], px, { slot: 1 }),
     make('breeze', 'Breeze', [0, 2, 0.05, 1], times, { slot: 2 }),
+  ],
+  stretch: [
+    make('stretch', 'Stretch', [0, 2, 0.05, 1], times, { slot: 0 }),
+    make('split', 'Colour split', [0, 2, 0.05, 1], times, { slot: 1 }),
   ],
 };
 

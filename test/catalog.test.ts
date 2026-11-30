@@ -28,6 +28,7 @@ describe('the catalog', () => {
       'shadows',
       'paper',
       'dapple',
+      'stretch',
     ]);
   });
 
@@ -39,13 +40,14 @@ describe('the catalog', () => {
     expect(DEFAULT_EFFECT).toBe('ripples');
   });
 
-  it('makes every effect but Ripples, Dissolve, Ink bleed, Shadows and Paper ambient', () => {
+  it('makes every effect but Ripples, Dissolve, Ink bleed, Shadows, Paper and Scroll stretch ambient', () => {
     expect(EFFECTS.filter((e) => !e.ambient).map((e) => e.id)).toEqual([
       'ripples',
       'dissolve',
       'ink',
       'shadows',
       'paper',
+      'stretch',
     ]);
   });
 
@@ -54,8 +56,8 @@ describe('the catalog', () => {
     for (const e of EFFECTS) if (e.still) expect(e.ambient, e.id).toBe(false);
   });
 
-  it('masks every effect but Ripples and Rain', () => {
-    expect(EFFECTS.filter((e) => !e.masked).map((e) => e.id)).toEqual(['ripples', 'rain']);
+  it('masks every effect but Ripples, Rain and Scroll stretch', () => {
+    expect(EFFECTS.filter((e) => !e.masked).map((e) => e.id)).toEqual(['ripples', 'rain', 'stretch']);
   });
 
   it('says Godrays, Smoke, Water, Neon, Caustics, Ink bleed, Garden and the three quiet effects change the ground, and no other does', () => {
@@ -71,6 +73,19 @@ describe('the catalog', () => {
       'paper',
       'dapple',
     ]);
+  });
+
+  it('makes Scroll stretch last, and not ambient, masked, brightening or still (plans/scroll-stretch.md)', () => {
+    const last = EFFECTS[EFFECTS.length - 1];
+    expect(last).toEqual({
+      id: 'stretch',
+      label: 'Scroll stretch',
+      ambient: false,
+      masked: false,
+      brightens: false,
+      still: false,
+    });
+    expect(EFFECTS).toHaveLength(16);
   });
 
   it('knows an id from any other text', () => {
