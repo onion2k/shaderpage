@@ -17,6 +17,7 @@ import { gardenModule } from './fx/effects/garden';
 import { shadowsModule } from './fx/effects/shadows';
 import { paperModule } from './fx/effects/paper';
 import { dappleModule } from './fx/effects/dapple';
+import { stretchModule } from './fx/effects/stretch';
 import { godraysModule } from './fx/effects/godrays';
 import { inkModule } from './fx/effects/ink';
 import { neonModule } from './fx/effects/neon';
@@ -50,6 +51,7 @@ const REGISTRY = [
   shadowsModule,
   paperModule,
   dappleModule,
+  stretchModule,
 ];
 
 function wireHello(): void {

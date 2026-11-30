@@ -232,6 +232,19 @@ test.describe('untouched where it cannot run', () => {
     expect(await page.evaluate(() => window.fx?.state().on)).toBe(false);
     expect(errors).toEqual([]);
   });
+
+  // plans/scroll-stretch.md, criterion 7: Scroll stretch moves with the scroll, so it starts off under reduced motion.
+  test('with reduced motion on at load: stretch moves, so it starts off and the page is untouched', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await before(page);
+    const { errors } = await openFx(page, 'light.html', 'stretch', { expect: 'decided' });
+    await frames(page, 10);
+    expect(await unchanged(page)).toEqual({ same: true, canvases: 0, marks: 0, sheets: 0 });
+    expect(await page.evaluate(() => window.fx?.state().on)).toBe(false);
+    expect(errors).toEqual([]);
+  });
 });
 
 // ------------------------------------------------------------------------------------------------ criterion 5: root
@@ -652,6 +665,15 @@ test.describe('settings attributes', () => {
     expect(nan.sizes).toContain(FLAKES * FLAKE_BYTES);
     expect(nan.warnings).toEqual(['[fx] data-flakes="lots" is not a number; it is ignored.']);
     await context.close();
+  });
+
+  // plans/scroll-stretch.md, criterion 6: the bend is no longer a Ripples setting, so data-bend is an unknown name.
+  test('data-bend on fx-ripples.js is warned of once and ignored', async ({ page }) => {
+    const { logs, errors } = await openFx(page, 'light.html', 'ripples', { query: '&data-bend=2' });
+    await frames(page, 5);
+    const seen = logs.filter((l) => l.includes('data-bend'));
+    expect(seen).toEqual(['warning: [fx] fx-ripples.js has no setting called data-bend; it is ignored.']);
+    expect(errors).toEqual([]);
   });
 });
 

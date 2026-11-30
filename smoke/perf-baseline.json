@@ -122,6 +122,12 @@
       "gzipBytes": 19111,
       "budgetRawBytes": 53765,
       "budgetGzipBytes": 21023
+    },
+    "stretch": {
+      "rawBytes": 47372,
+      "gzipBytes": 18507,
+      "budgetRawBytes": 52110,
+      "budgetGzipBytes": 20358
     }
   }
 }

@@ -87,6 +87,31 @@ test.describe('criterion 1: the menu', () => {
     expect(errors).toEqual([]);
   });
 
+  // plans/scroll-stretch.md, criterion 1: sixteen effects, Scroll stretch last, filling the eighth row of the second column.
+  test('lists sixteen, Scroll stretch last, in the eighth row of the second column at 1280', async ({ page }) => {
+    await open(page);
+    await button(page).click();
+    const labels = await page.locator('#menu-panel fieldset label').allTextContents();
+    expect(labels).toHaveLength(16);
+    expect(labels[15].trim()).toBe('Scroll stretch');
+    const box = (id: string) => radio(page, id).locator('xpath=ancestor::label').boundingBox();
+    const first = await box('ripples');
+    const eighth = await box('caustics'); // the eighth radio: the bottom of the first column
+    const ninth = await box('rain');
+    const last = await box('stretch');
+    expect(first && eighth && ninth && last).toBeTruthy();
+    expect(
+      Math.abs(ninth!.y - first!.y),
+      'the ninth starts the second column, level with the first',
+    ).toBeLessThanOrEqual(1);
+    expect(ninth!.x).toBeGreaterThan(first!.x + first!.width / 2);
+    expect(Math.abs(last!.x - ninth!.x), 'Scroll stretch is in the second column').toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(last!.y - eighth!.y),
+      'and in the eighth row, level with the first column`s eighth',
+    ).toBeLessThanOrEqual(1);
+  });
+
   test('works by keyboard: open, arrows, Escape, focus back on the button', async ({ page }) => {
     await open(page);
     await button(page).focus();
@@ -231,7 +256,7 @@ test.describe('criterion 2: choosing an effect swaps the shader in place', () =>
       const before = await tops(page);
       const uploadsBefore = (await state(page)).uploads;
       // Masked and not, both ways.
-      for (const id of ['godrays', 'rain', 'snow', 'ripples']) {
+      for (const id of ['godrays', 'rain', 'snow', 'ripples', 'stretch']) {
         await radio(page, id).locator('xpath=ancestor::label').click();
         await waitForEffect(page, id);
         const s = await state(page);
@@ -697,6 +722,23 @@ function rectsOf(page: Page, selector: string): Promise<CssRect[]> {
   }, selector);
 }
 
+/**
+ * How far down the view the first card's top stands in the snow and water tests: where scrolling to 700 put it before the
+ * lede grew a line (plans/scroll-stretch.md). Measured from the page, so a change to the words above the card moves the
+ * scroll and not the scene.
+ */
+const CARD_IN_VIEW = 106;
+
+/** The scroll that puts the first card's top CARD_IN_VIEW CSS px down the view. */
+async function toFirstCard(page: Page): Promise<number> {
+  const top = await page.evaluate(() => {
+    const card = document.querySelector('.card');
+    const view = document.querySelector('[data-htmlgpu-fx="page"]');
+    return (card?.getBoundingClientRect().top ?? 0) + (view?.scrollTop ?? 0);
+  });
+  return Math.round(top - CARD_IN_VIEW);
+}
+
 /** The page at a scroll with Ripples drawn at rest: what the plain page looks like, as a picture to compare with. */
 async function rest(page: Page, at: number): Promise<Buffer> {
   await choose(page, 'ripples');
@@ -1111,7 +1153,7 @@ const SNOW = parseHex(token('snow')) as unknown as [number, number, number];
 const snowIn = (page: Page, rects: CssRect[]) => page.evaluate((r) => window.site?.snow(r), rects);
 
 test.describe('criterion 8: snow settles', () => {
-  // The page is scrolled to 700 so that the first card is the first surface in the view: the section rule above it, at 500,
+  // The page is scrolled so that the first card is the first surface in the view (`toFirstCard`): the section rule above it, at 500,
   // is a full-width ledge that takes nearly every flake before it can reach the card.
   /**
    * The strip a resting flake's centre lies in on the first card's top edge: a flake of radius 2 to 4 rests with its centre
@@ -1128,7 +1170,7 @@ test.describe('criterion 8: snow settles', () => {
   }) => {
     const errors = watchErrors(page);
     await open(page);
-    const plain = await rest(page, 700);
+    const plain = await rest(page, await toFirstCard(page));
     const { strip, cards } = await edge(page);
     await choose(page, 'snow');
     await step(page, 0.1);
@@ -1158,7 +1200,7 @@ test.describe('criterion 8: snow settles', () => {
 
   test('a pointer sweep along the card’s top edge leaves under 3 flakes resting there', async ({ page }) => {
     await open(page);
-    await rest(page, 700);
+    await rest(page, await toFirstCard(page));
     const { strip, top } = await edge(page);
     await choose(page, 'snow');
     await step(page, 30);
@@ -1174,13 +1216,14 @@ test.describe('criterion 8: snow settles', () => {
     page,
   }) => {
     await open(page);
-    await rest(page, 700);
+    const start = await toFirstCard(page);
+    await rest(page, start);
     const first = await edge(page);
     await choose(page, 'snow');
     await step(page, 30);
     const before = (await snowIn(page, []))?.flakes ?? [];
     expect(before.filter((f) => f.mode > 0).length, 'flakes resting before').toBeGreaterThan(100);
-    await scrollTo(page, 500);
+    await scrollTo(page, start - 200);
     // Not long enough for flakes to land on anything new: a flake that rests now rested before, and has come with the page.
     await step(page, 0.05);
     const moved = await edge(page);
@@ -1266,7 +1309,7 @@ test.describe('criterion 8: snow in the wind', () => {
     page,
   }) => {
     await open(page);
-    await rest(page, 700);
+    await rest(page, await toFirstCard(page));
     const { strip, top } = await edge(page);
     await choose(page, 'snow');
     await step(page, 24);
@@ -1295,7 +1338,7 @@ test.describe('criterion 8: snow in the wind', () => {
     page,
   }) => {
     await open(page);
-    await rest(page, 700);
+    await rest(page, await toFirstCard(page));
     await choose(page, 'snow');
     await step(page, 14);
     const sum = SNOW[0] + SNOW[1] + SNOW[2];
@@ -1365,7 +1408,7 @@ test.describe('criterion 9: water runs down the page', () => {
   /** The first card, scrolled so that the two streams from the top of the view fall onto the cards' tops. */
   async function arrange(page: Page) {
     await open(page);
-    await scrollTo(page, 700);
+    await scrollTo(page, await toFirstCard(page));
     await step(page, 1);
     const [card, second] = await rectsOf(page, '.card');
     expect(card.y, 'the first card’s top is in the upper part of the view').toBeLessThan(120);
@@ -1479,9 +1522,11 @@ test.describe('criterion 8: flakes are round, soft and never on content', () => 
         all.every((g, j) => j === i || Math.hypot(f.x - g.x, f.y - g.y) > f.r + g.r + 14),
     );
     expect(alone.length, 'isolated falling flakes in the view').toBeGreaterThan(least);
-    // The smallest, a middle one and the largest of those, each looked at over bare ground; or, with `every`, each of them.
+    // Five spread across the sizes, smallest to largest, each looked at over bare ground (so that the words above the cards
+    // can change without leaving too few of them clear of text); or, with `every`, each of them.
     const bySize = [...alone].sort((a, b) => a.r - b.r);
-    const picked = every ? bySize : [bySize[0], bySize[Math.floor(bySize.length / 2)], bySize[bySize.length - 1]];
+    const spread = [0, 0.25, 0.5, 0.75, 1].map((q) => bySize[Math.round(q * (bySize.length - 1))]);
+    const picked = every ? bySize : [...new Set(spread)];
     const shapes = [];
     for (const f of picked) shapes.push({ f, s: await flakeShape(page, plain, lit, f, GROUND, SNOW, 2) });
     const clean = shapes.filter((x) => x.s.clean);

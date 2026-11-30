@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { support } from '../src/canvas/support';
 import {
+  choose,
   diff,
   effects,
   expectRest,
@@ -182,9 +183,12 @@ test.describe('criterion 5: a press starts a ripple that expires', () => {
   });
 });
 
+// The bend is Scroll stretch's, not Ripples' (plans/scroll-stretch.md, criterion 3); smoke/stretch.spec.ts holds that
+// Ripples no longer bends (its criterion 2).
 test.describe('criterion 6: scrolling at speed changes the picture and it settles', () => {
-  test('two wheel moves of 200 px, 0.1 s apart', async ({ page }) => {
+  test('two wheel moves of 200 px, 0.1 s apart, with Scroll stretch', async ({ page }) => {
     await open(page);
+    await choose(page, 'stretch');
     await page.mouse.move(640, 400);
     await settle(page);
     await step(page, 3); // the move's own ripple is gone

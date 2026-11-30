@@ -21,7 +21,7 @@ import {
 } from '../src/effects/settings';
 
 const labels: Record<EffectId, string[]> = {
-  ripples: ['Strength', 'Speed', 'Lasts', 'Scroll bend'],
+  ripples: ['Strength', 'Speed', 'Lasts'],
   godrays: ['Brightness', 'Shadow', 'Reach'],
   cobwebs: ['Threads', 'Spacing', 'Grows back after'],
   snow: ['Flakes', 'Size', 'Wind', 'Glints'],
@@ -36,6 +36,7 @@ const labels: Record<EffectId, string[]> = {
   shadows: ['Depth', 'Softness', 'Strength', 'Light from'],
   paper: ['Grain', 'Fibres', 'Grain size'],
   dapple: ['Strength', 'Leaf size', 'Breeze'],
+  stretch: ['Stretch', 'Colour split'],
 };
 
 const wgsl = (name: string) => readFileSync(new URL(`../src/effects/${name}.wgsl`, import.meta.url), 'utf8');
@@ -47,7 +48,7 @@ describe('the catalog of settings', () => {
         SETTINGS[id].map((s) => s.label),
         id,
       ).toEqual(labels[id]);
-    expect(EFFECTS.reduce((n, e) => n + SETTINGS[e.id].length, 0)).toBe(50); // the settings plan's 29, Dissolve's four, Ink's four and Garden's three (plans/dissolve-ink-garden.md), and Shadows' four, Paper's three and Dappled shade's three (plans/quiet-effects.md)
+    expect(EFFECTS.reduce((n, e) => n + SETTINGS[e.id].length, 0)).toBe(51); // the settings plan's 29, Dissolve's four, Ink's four and Garden's three (plans/dissolve-ink-garden.md), and Shadows' four, Paper's three and Dappled shade's three (plans/quiet-effects.md)
   });
 
   it('has each default inside its range and on a step from the lowest', () => {
@@ -125,7 +126,8 @@ describe('the defaults are the numbers the constants held (criterion 2)', () => 
     for (const [id, name] of [
       ['ripples', 'strength'],
       ['ripples', 'speed'],
-      ['ripples', 'bend'],
+      ['stretch', 'stretch'],
+      ['stretch', 'split'],
       ['godrays', 'brightness'],
       ['snow', 'size'],
       ['snow', 'wind'],
@@ -174,9 +176,19 @@ describe('paramsFor', () => {
     }
   });
 
-  it('puts the ripples` four settings in slots 0 to 3 and clamps what is out of range', () => {
-    const out = paramsFor('ripples', { strength: 9, speed: 0, life: 2.2, bend: -3 });
+  it('puts the ripples` three settings in slots 0 to 2, leaves slot 3 empty, and clamps what is out of range', () => {
+    const out = paramsFor('ripples', { strength: 9, speed: 0, life: 2.2 });
     expect(Array.from(out.slice(0, 4))).toEqual([2, 0.5, Math.fround(2.2), 0]);
+    expect(SETTINGS.ripples.some((s) => s.slot === 3)).toBe(false);
+  });
+
+  it('puts Scroll stretch`s two settings in slots 0 and 1, both at ×1 to ×2 in steps of 0.05', () => {
+    expect(SETTINGS.stretch.map((s) => [s.name, s.slot, s.min, s.max, s.step, s.default])).toEqual([
+      ['stretch', 0, 0, 2, 0.05, 1],
+      ['split', 1, 0, 2, 0.05, 1],
+    ]);
+    const out = paramsFor('stretch', { stretch: 9, split: -1 });
+    expect(Array.from(out.slice(0, 2))).toEqual([2, 0]);
   });
 
   it('fills a buffer it is handed, so that nothing is made each frame', () => {
@@ -193,7 +205,8 @@ describe('each slot is read by the shader for the thing its setting says (a sett
     'ripples.strength': /r\.w\s*\*\s*PUSH\s*\*\s*u\.params\[0\]\.x/,
     'ripples.speed': /age\s*\*\s*SPEED\s*\*\s*u\.params\[0\]\.y/,
     'ripples.life': /let life = u\.params\[0\]\.z/,
-    'ripples.bend': /LAG\s*\*\s*u\.params\[0\]\.w[\s\S]*FRINGE\s*\*\s*u\.params\[0\]\.w/,
+    'stretch.stretch': /LAG\s*\*\s*u\.params\[0\]\.x/,
+    'stretch.split': /FRINGE\s*\*\s*u\.params\[0\]\.y/,
     'godrays.brightness': /LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/,
     'godrays.shadow': /1\.0\s*-\s*u\.params\[0\]\.y\s*\*\s*o/,
     'godrays.reach': /let reach = u\.params\[0\]\.z/,
@@ -236,5 +249,18 @@ describe('each slot is read by the shader for the thing its setting says (a sett
     const named = /params\[0\]\.([xyzw])/.exec(pattern.source.replace(/\\/g, ''))?.[1];
     expect('xyzw'.indexOf(named ?? '?'), `${key}: slot ${slot}`).toBe(slot);
     expect(wgsl(id)).toMatch(pattern);
+  });
+});
+
+describe('Scroll stretch and Ripples (plans/scroll-stretch.md)', () => {
+  it('keeps the old bend`s numbers in stretch.wgsl, and none of the bend in ripples.wgsl', () => {
+    expect(wgsl('stretch')).toMatch(/const LAG\s*=\s*0\.04;/);
+    expect(wgsl('stretch')).toMatch(/const FRINGE\s*=\s*8\.0;/);
+    expect(wgsl('stretch')).toMatch(/u\.scroll\s*\*\s*LAG\s*\*\s*u\.params\[0\]\.x\s*\*\s*u\.res\.y\s*\*\s*sin\(/);
+    expect(wgsl('stretch')).toMatch(/u\.scroll\s*\*\s*FRINGE\s*\*\s*u\.params\[0\]\.y\s*\*\s*u\.scale/);
+    expect(wgsl('ripples')).not.toMatch(/LAG|FRINGE|u\.scroll|params\[0\]\.w/);
+    // Scroll stretch draws no rings of its own.
+    expect(wgsl('stretch')).not.toMatch(/u\.ripples|u\.count/);
+    expect(wgsl('ripples').match(/textureSampleLevel/g)).toHaveLength(1);
   });
 });

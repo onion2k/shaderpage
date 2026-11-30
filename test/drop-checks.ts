@@ -30,6 +30,7 @@ export const OWN: Record<EffectId, string[]> = {
   shadows: ['shadows'],
   paper: ['paper'],
   dapple: ['dapple'],
+  stretch: ['stretch'],
 };
 
 /** Each owned file as a bundle holds it: a stretch from the middle of the file, so that a shared header cannot match. */

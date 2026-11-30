@@ -11,7 +11,7 @@ That is all a page needs. The effect starts when the page has loaded.
 
 The files are `fx-ripples.js`, `fx-godrays.js`, `fx-cobwebs.js`, `fx-snow.js`, `fx-smoke.js`, `fx-water.js`,
 `fx-neon.js`, `fx-caustics.js`, `fx-rain.js`, `fx-dissolve.js`, `fx-ink.js`, `fx-garden.js`, `fx-shadows.js`,
-`fx-paper.js` and `fx-dapple.js`. Each is 18 to 27 kB gzipped, and needs no other file.
+`fx-paper.js`, `fx-dapple.js` and `fx-stretch.js`. Each is 18 to 27 kB gzipped, and needs no other file.
 
 ## Where it runs
 
@@ -61,7 +61,7 @@ know is ignored, with a warning in the console.
 
 | File             | Settings (range, usual value)                                                                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `fx-ripples.js`  | `data-strength` 0–2 (1), `data-speed` 0.5–2 (1), `data-life` 1–4 seconds (2.2), `data-bend` 0–2 (1)                                  |
+| `fx-ripples.js`  | `data-strength` 0–2 (1), `data-speed` 0.5–2 (1), `data-life` 1–4 seconds (2.2)                                                       |
 | `fx-godrays.js`  | `data-brightness` 0.25–1.5 (1), `data-shadow` 0–1 (0.32), `data-reach` 320–1280 px (640)                                             |
 | `fx-cobwebs.js`  | `data-threads` 0.2–1 (0.6), `data-spacing` 8–24 px (13), `data-regrow` 5–60 seconds (20)                                             |
 | `fx-snow.js`     | `data-flakes` 300–6,000 (1,500), `data-size` 0.5–2 (1), `data-wind` 0–2 (1), `data-glints` 0–2 (1)                                   |
@@ -76,6 +76,7 @@ know is ignored, with a warning in the console.
 | `fx-shadows.js`  | `data-depth` 1–16 px (4), `data-softness` 2–24 px (10), `data-strength` 0–2 (1), `data-angle` −45–45 degrees from straight above (0) |
 | `fx-paper.js`    | `data-grain` 0–2 (1), `data-fibres` 0–2 (1), `data-size` 1–4 px (1.5)                                                                |
 | `fx-dapple.js`   | `data-strength` 0–2 (1), `data-leaf` 40–200 px (90), `data-breeze` 0–2 (1)                                                           |
+| `fx-stretch.js`  | `data-stretch` 0–2 (1), `data-split` 0–2 (1)                                                                                         |
 
 Snow's flakes and water's amount are for a 1280 by 800 window, and scale with the window's area.
 
@@ -85,7 +86,7 @@ The script reads your page's background colour. On a dark page the lights (Godra
 Water) brighten it. On a light page they shade it instead, and the effects use darker colours that show against it.
 Ink bleed uses the colours of your own page: the ink is the colour of the text or box it runs out of.
 
-The background must be a plain colour. Over a gradient or an image, only Ripples and Rain run; the others do not start,
+The background must be a plain colour. Over a gradient or an image, only Ripples, Rain and Scroll stretch run; the others do not start,
 and the console says why.
 
 To use your own colours, set any of these on the element that is drawn (`body`, or your `data-fx-root`):
@@ -131,6 +132,8 @@ the effect off puts them all back:
   styles does not stop it.
 - **Garden** remembers where your visitor lingered for as long as the page is open, across turning the effect off and
   on. It saves nothing: a reload starts bare.
+- **Ripples** no longer bends the page as it scrolls; that is Scroll stretch, `fx-stretch.js`. A `data-bend` on
+  `fx-ripples.js` is now ignored, with a line in the console.
 - **Shadows** casts from anything your page paints a background on: cards, buttons, fields, and a coloured band such as
   a header. An element with a `box-shadow` of its own gets a second shadow; leave Shadows off on such a page, or take the
   page's own shadows away.
