@@ -1,6 +1,6 @@
 # Three quiet effects: Shadows, Paper and Dappled shade
 
-State: agreed 2026-11-30.
+State: landed on main at e10d794, 2026-11-30.
 
 Built on the branch `quiet-effects` (Opus, at Chris's word), parts 1 to 6. Chris saw the three effects and said they and the words stand (2026-11-30).
 
