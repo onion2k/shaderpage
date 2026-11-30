@@ -44,7 +44,8 @@
           <p class="lede">
             The browser lays this page out as ordinary HTML, hands its pixels to the graphics card, and a WebGPU shader
             draws them. Move the pointer, press anywhere, or scroll, and the page ripples. Pick another effect at the
-            top for light, weather, fire, water, ink, dust or a garden. Underneath, it is still a web page.
+            top for light, weather, fire, water, ink, dust or a garden, or for something quieter: shadows, paper, or the
+            shade of leaves. Underneath, it is still a web page.
           </p>
           <a class="button" href="#how">See how it works</a>
         </section>
@@ -127,9 +128,9 @@
           <details>
             <summary>Is the page redrawn all the time?</summary>
             <p>
-              With Ripples, Dissolve and Ink bleed, no. The page is handed to the graphics card only when it changes,
-              and frames are drawn only while something is moving: a ripple, dust, or ink that is still wet or fading.
-              At rest they draw nothing.
+              With Ripples, Dissolve, Ink bleed, Shadows and Paper, no. The page is handed to the graphics card only
+              when it changes, and frames are drawn only while something is moving: a ripple, dust, ink that is still
+              wet or fading, or the page as you scroll it. At rest they draw nothing.
               <strong>Measured here:</strong> no frames and no uploads over 600 ms at rest. The other effects are always
               moving, so they draw every frame while they are chosen, but the page itself is still handed over only when
               it changes.
@@ -139,7 +140,8 @@
             <summary>What if I would rather it kept still?</summary>
             <p>
               Use the effects control at the top. Where your system asks for reduced motion, effects start off. The
-              Effect menu beside it chooses which effect runs, and choosing one turns effects on.
+              Effect menu beside it chooses which effect runs, and choosing one turns effects on. Shadows and Paper do
+              not move at all, so they stay on whatever your system asks.
             </p>
           </details>
           <details>

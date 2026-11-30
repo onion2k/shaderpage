@@ -113,6 +113,19 @@ const effectAfter = (id: EffectId, seconds: number) => async (page: Page) => {
   expect((await state(page)).failed).toEqual({});
 };
 
+/**
+ * A quiet effect (plans/quiet-effects.md) with the page scrolled to `at`, so that the picture has the cards in it: for
+ * Shadows, what casts. Dappled shade is drawn 3 s on, the others 1 s.
+ */
+const quietAt = (id: EffectId, at: number, seconds: number) => async (page: Page) => {
+  await open(page);
+  await choose(page, id);
+  await scrollTo(page, at);
+  await step(page, seconds);
+  expect((await state(page)).effect).toBe(id);
+  expect((await state(page)).failed).toEqual({});
+};
+
 /** The effect menu opened, with its pointer left where it was, and the view as it is. */
 const menuOpen = async (page: Page) => {
   await open(page);
@@ -275,4 +288,10 @@ export const SCENES: Scene[] = [
   { name: 'effect-ink-390', ...PHONE, draw: inkSwept },
   { name: 'effect-garden-1280', ...DESK, draw: gardenTended },
   { name: 'effect-garden-390', ...PHONE, draw: gardenTended },
+  { name: 'effect-shadows-1280', ...DESK, draw: quietAt('shadows', 700, 1) },
+  { name: 'effect-shadows-390', ...PHONE, draw: quietAt('shadows', 700, 1) },
+  { name: 'effect-paper-1280', ...DESK, draw: quietAt('paper', 0, 1) },
+  { name: 'effect-paper-390', ...PHONE, draw: quietAt('paper', 0, 1) },
+  { name: 'effect-dapple-1280', ...DESK, draw: quietAt('dapple', 0, 3) },
+  { name: 'effect-dapple-390', ...PHONE, draw: quietAt('dapple', 0, 3) },
 ];

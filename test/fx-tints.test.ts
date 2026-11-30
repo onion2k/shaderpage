@@ -89,6 +89,9 @@ describe('the two sets of default tints (plans/drop-in.md, part 3)', () => {
     // Garden's (plans/dissolve-ink-garden.md), shown to Chris with the effect.
     moss: '#3b7a45',
     petal: '#b02e6a',
+    // Dappled shade's (plans/quiet-effects.md): the sun is drawn on a dark ground and the leaf on a light one.
+    sun: '#8a5a00',
+    leaf: '#2f4a3a',
   };
   it("the light set is the one Chris agreed, name for name, and has the dark set's names", () => {
     expect(LIGHT_TINTS).toEqual(light);

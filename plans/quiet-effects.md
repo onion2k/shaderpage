@@ -2,6 +2,8 @@
 
 State: agreed 2026-11-30.
 
+Built on the branch `quiet-effects` (Opus, at Chris's word), parts 1 to 6. Chris saw the three effects and said they and the words stand (2026-11-30).
+
 ## Context
 
 Chris asked for effects that are passive: subtle things that need nothing from the visitor and might make any site
@@ -274,18 +276,18 @@ criterion says otherwise.
 
 ## Parts
 
-- [ ] 1. **Shared.** The catalog's three entries and the `still` fact, `preference.ts`, `mount.ts`, `decideStart`,
+- [x] 1. **Shared.** The catalog's three entries and the `still` fact, `preference.ts`, `mount.ts`, `decideStart`,
   and the tokens. Check: criteria 2 to 4 with a stub module, the unit tests.
-- [ ] 2. **Shadows.** `src/effects/shadows.wgsl`, `src/fx/effects/shadows.ts`, `src/drop/shadows.ts`. Shown to Chris on
+- [x] 2. **Shadows.** `src/effects/shadows.wgsl`, `src/fx/effects/shadows.ts`, `src/drop/shadows.ts`. Shown to Chris on
   the brochure and `light.html`. Check: criteria 6 to 9.
-- [ ] 3. **Paper.** `src/effects/paper.wgsl` and its modules. Shown to Chris. Check: criteria 10 to 12.
-- [ ] 4. **Dappled shade.** `src/effects/dapple.wgsl` and its modules, plus a test hook to hold the pattern. Shown to
+- [x] 3. **Paper.** `src/effects/paper.wgsl` and its modules. Shown to Chris. Check: criteria 10 to 12.
+- [x] 4. **Dappled shade.** `src/effects/dapple.wgsl` and its modules, plus a test hook to hold the pattern. Shown to
   Chris. Check: criteria 13 to 15.
-- [ ] 5. **Words.** A draft in `plans/quiet-effects-words.md`: the menu's labels and their settings' notes, the
+- [x] 5. **Words.** (Chris: they stand, 2026-11-30; applied to `index.html` and `fx/README.md`.) A draft in `plans/quiet-effects-words.md`: the menu's labels and their settings' notes, the
   control's note under reduced motion, the lede's list, the FAQ's "Is the page redrawn all the time?", and the
   readme's lines (the file list, settings rows, colour names, reduced motion, and the box-shadow caveat). Check: Chris
   returns them or says they stand.
-- [ ] 6. **The pass.** `drop:update` for the three new keys, `npm run check` green, the look pictures written and each
+- [x] 6. **The pass.** (`npm run check` green, 2026-11-30: 838 unit and 529 smoke tests.) `drop:update` for the three new keys, `npm run check` green, the look pictures written and each
   looked at, the frame gate for all fifteen, the mutation checks, and `CLAUDE.md` updated. Nothing committed until
   Chris asks.
 
@@ -295,3 +297,32 @@ criterion says otherwise.
 - Whether a visitor who asked for reduced motion is content with a still effect. That rests on decision 1.
 - Shadows on host pages with their own box-shadows or translucent layers: said in the readme, not tested.
 - A screen reader inside the canvas, as before.
+
+## What changed in the building
+
+- **Dappled shade's first look read as camouflage**, and on white each line of text sat in a clear box, since the near-
+  text cap made a clearing round it. Now the leaves are smaller and softer, the canopy is thick in broad clumps and open
+  between them, and on a light ground the shade is held near text by `SHADE_NEAR_MAX`, equal to `SHADE_MAX`: shade on
+  white only darkens the paper under dark type, and `tokens.test.ts` holds near-black ink at 7:1 under it. On a dark
+  ground the sun is held near text by `LIGHT_NEAR_MAX`, as the lights are.
+- **No test hook for Dappled shade** (criterion 15): its contrast is measured at its highest settings at stepped times,
+  in `effects.spec.ts` and `light.spec.ts`. The caps are per pixel, so a held pattern would add nothing the times do not.
+- **Paper's maxima were cut** to 2.3 levels of grain and 1.5 of fibre at ×1, since grain and a fibre on one pixel came to
+  13 levels at the highest setting, over criterion 10's 8.
+- **The menu's radios stand in two columns from 64rem wide**, read down the first and then the second: fifteen rows of
+  a target's height no longer fitted under the header at 800 tall, and `settings.spec.ts` holds that the whole panel
+  shows at a desk's size.
+- **The `drop` baseline was written by hand for the three new files only.** `drop:update` writes every file's budget
+  again from its new size, which would have raised the other twelve's quietly. They grew by about 0.3 kB each (the three
+  new settings tables) and are inside their budgets. The brochure's download is about 63 kB gzipped, inside its budget,
+  which is unchanged.
+- **The frame gate caught Paper and Dappled shade scrolling** at 2560 by 1600 (median gaps 18.8 and 18.4 ms), when every
+  pixel is drawn every frame. Paper now reads only the 2 by 2 block of fibre tiles a point can be reached from (a strand
+  reaches under half a tile), and Dappled shade works out no leaves where the canopy is open and gives its far, soft
+  layer one leaf a cell: 16.9 and 16.7 ms. Shadows passed as built.
+- **Tokens:** `--sun` `#ffd89a` and `--leaf` `#a8c8b0` on the brochure (each 3:1 against `--ground`); the light set
+  `#8a5a00` and `#2f4a3a`.
+- **Mutation checks**, each seen failing: `still` ignored by `startsOn` (unit tests); the near-text cap taken from
+  Shadows (criterion 7); Paper in view coordinates (criterion 11); the shade drawn over opaque pixels too (criterion 5 of
+  the effects plan, 140 levels inside a card; with the early return for opaque pixels left in, the same change was an
+  equivalent mutant); Breeze not read (criterion 14).

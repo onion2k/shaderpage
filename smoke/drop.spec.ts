@@ -205,6 +205,33 @@ test.describe('untouched where it cannot run', () => {
     expect(await canvases(page)).toBe(1);
     expect(errors).toEqual([]);
   });
+
+  // plans/quiet-effects.md, criterion 4: a still effect has no motion of its own, so it starts on under reduced motion,
+  // and Dappled shade, which moves, starts off as Snow does.
+  for (const id of ['shadows', 'paper'] as const) {
+    test(`with reduced motion on at load: ${id} is still, so it starts on and draws`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const { errors } = await openFx(page, 'light.html', id);
+      expect(await page.evaluate(() => window.fx?.state())).toEqual({
+        effect: id,
+        on: true,
+        running: true,
+        reason: null,
+      });
+      expect(await canvases(page)).toBe(1);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('with reduced motion on at load: dapple moves, so it starts off and the page is untouched', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await before(page);
+    const { errors } = await openFx(page, 'light.html', 'dapple', { expect: 'decided' });
+    await frames(page, 10);
+    expect(await unchanged(page)).toEqual({ same: true, canvases: 0, marks: 0, sheets: 0 });
+    expect(await page.evaluate(() => window.fx?.state().on)).toBe(false);
+    expect(errors).toEqual([]);
+  });
 });
 
 // ------------------------------------------------------------------------------------------------ criterion 5: root

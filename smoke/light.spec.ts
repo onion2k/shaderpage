@@ -39,7 +39,18 @@ const holds: Record<string, [number, number] | undefined> = {
   caustics: undefined,
   water: undefined,
 };
-const seconds: Record<string, number> = { godrays: 3, neon: 3, smoke: 4, caustics: 3, water: 10, ink: 2, garden: 2 };
+const seconds: Record<string, number> = {
+  godrays: 3,
+  neon: 3,
+  smoke: 4,
+  caustics: 3,
+  water: 10,
+  ink: 2,
+  garden: 2,
+  shadows: 1,
+  paper: 1,
+  dapple: 3,
+};
 
 /**
  * What brings Ink bleed and Garden (plans/dissolve-ink-garden.md) to their fullest before the picture: a wet sweep along
@@ -57,6 +68,16 @@ const acts: Record<string, ((page: Page) => Promise<void>) | undefined> = {
     ];
     await page.evaluate((p) => window.site?.sweep(p, 1.5), points);
   },
+  // The quiet effects (plans/quiet-effects.md) with every setting at its highest.
+  shadows: async (page) => {
+    await page.evaluate(() => window.site?.settings('shadows', { depth: 16, softness: 24, strength: 2 }));
+  },
+  paper: async (page) => {
+    await page.evaluate(() => window.site?.settings('paper', { grain: 2, fibres: 2, size: 1 }));
+  },
+  dapple: async (page) => {
+    await page.evaluate(() => window.site?.settings('dapple', { strength: 2, leaf: 200 }));
+  },
   garden: async (page) => {
     await page.evaluate(() => window.site?.settings('garden', { grows: 5, reading: 1 }));
     const [h] = await rectsOf(page, 'h1');
@@ -72,7 +93,18 @@ const acts: Record<string, ((page: Page) => Promise<void>) | undefined> = {
   },
 };
 
-for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water', 'ink', 'garden'] as const) {
+for (const id of [
+  'godrays',
+  'neon',
+  'caustics',
+  'smoke',
+  'water',
+  'ink',
+  'garden',
+  'shadows',
+  'paper',
+  'dapple',
+] as const) {
   test(`${id} on a light ground: changes the ground by at least 8 levels, and holds text at 7:1 and the card's edge at 3:1`, async ({
     page,
   }) => {
@@ -111,7 +143,8 @@ for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water', 'ink', 'garde
     console.log(
       `light ${id}: max change ${d.maxDelta} levels, ${d.count} pixels changed; near text ${r.checked} pixels checked, darkest luminance ${r.worst.toFixed(4)} (floor ${TEXT_FLOOR.toFixed(4)}); beside the card ${edge.checked} checked, darkest ${edge.worst.toFixed(4)} (floor ${SLAB_FLOOR.toFixed(4)})`,
     );
-    expect(d.maxDelta, 'the largest change to any pixel, in levels').toBeGreaterThanOrEqual(8);
+    // Paper is a few levels by design: at its highest, at most 8 (plans/quiet-effects.md, criterion 10).
+    expect(d.maxDelta, 'the largest change to any pixel, in levels').toBeGreaterThanOrEqual(id === 'paper' ? 3 : 8);
     expect(r.checked, 'ground pixels near text that were checked').toBeGreaterThan(2000);
     // Godrays is capped near text on a light ground (Chris, 2026-11-28), as the other lit effects are; on a dark one it
     // keeps his exemption (smoke/effects.spec.ts).

@@ -169,9 +169,9 @@ describe('the light an effect lays on the ground stays readable near content (cr
 
   // Godrays is left out at Chris's word (2026-11-28): its light sits at the mouse, so the visitor sets how bright the
   // ground beside the text is by where they put it, and the text's own pixels cast its shadows with no dimmed outline.
-  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics', 'ink', 'garden'] as const;
+  const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics', 'ink', 'garden', 'dapple'] as const;
 
-  it('is held for Smoke and fire, Water, Neon, Caustics, Ink bleed and Garden: every brightening effect but Godrays', () => {
+  it('is held for Smoke and fire, Water, Neon, Caustics, Ink bleed, Garden and Dappled shade: every brightening effect with a tint but Godrays', () => {
     expect(brightening.map((e) => e.id).filter((id) => id !== 'godrays')).toEqual([...NEAR_HELD]);
   });
 
@@ -222,8 +222,9 @@ describe('the light an effect lays on the ground beside a slab keeps the slab at
     water: 'mix',
     ink: 'mix',
     garden: 'mix',
+    dapple: 'add',
   };
-  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics', 'ink', 'garden'] as const;
+  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics', 'ink', 'garden', 'dapple'] as const;
 
   const constant = (file: string, name: string): number => {
     const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
@@ -236,8 +237,8 @@ describe('the light an effect lays on the ground beside a slab keeps the slab at
     expect(cap).toBeGreaterThan(luminanceCap(tok('edge'), EDGE));
   });
 
-  it('is held for every lit effect', () => {
-    expect(EFFECTS.filter((e) => e.brightens).map((e) => e.id)).toEqual([...lit]);
+  it('is held for every lit effect that moves (Shadows and Paper, which are still and have no tint, are held below)', () => {
+    expect(EFFECTS.filter((e) => e.brightens && !e.still).map((e) => e.id)).toEqual([...lit]);
   });
 
   it.each(lit)('%s: its brightest light within 2 CSS px of a slab, in every colour it uses, is under the cap', (id) => {
@@ -332,7 +333,8 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
   const INK = '#111111';
   const textFloor = luminanceFloor(INK, TEXT);
   const slabFloor = luminanceFloor(INK, EDGE);
-  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics', 'garden'] as const;
+  const lit = ['godrays', 'smoke', 'water', 'neon', 'caustics', 'garden', 'dapple'] as const;
+  // Dappled shade holds its shade near text by a constant of its own on a light ground, held below.
   const NEAR_HELD = ['smoke', 'water', 'neon', 'caustics', 'garden'] as const;
   const laidOn: Record<string, 'shade' | 'mix'> = {
     godrays: 'shade',
@@ -341,6 +343,7 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
     smoke: 'mix',
     water: 'mix',
     garden: 'mix',
+    dapple: 'shade',
   };
   const constant = (file: string, name: string): number => {
     const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
@@ -383,6 +386,13 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
     expect(luminance(mixLight(white, parseHex(INK), slab))).toBeGreaterThanOrEqual(slabFloor);
   });
 
+  it('dappled shade: its shade near text on a light ground, which the cap holds at any Strength, keeps ink at 7:1', () => {
+    const near = constant('src/effects/dapple.wgsl', 'SHADE_NEAR_MAX');
+    expect(read('src/effects/dapple.wgsl')).toMatch(/select\(LIGHT_NEAR_MAX, SHADE_NEAR_MAX, light\)/);
+    for (const [name, colour] of tintsOf('dapple'))
+      expect(luminance(laid('dapple', colour, near)), `--${name}`).toBeGreaterThanOrEqual(textFloor);
+  });
+
   it('would catch a shade that was too deep: the far maximum of Neon breaks the text floor', () => {
     const far = constant('src/effects/neon.wgsl', 'LIGHT_FAR_MAX');
     expect(luminance(shadeLight(white, parseHex(LIGHT_TINTS['neon-warm']), far))).toBeLessThan(textFloor);
@@ -401,5 +411,59 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
     expect(wgsl).toMatch(/fn lay\(/);
     expect(wgsl).toMatch(/u\.ground_mode/);
     expect(wgsl).toMatch(/max\(base - \(vec3f\(1\.0\) - tint\) \* k, vec3f\(0\.0\)\)/);
+  });
+});
+
+describe('the still effects change the ground within the caps (plans/quiet-effects.md, criteria 8 and 12)', () => {
+  // Shadows takes from the ground and Paper moves it a level or two either way; neither has a tint, so each is held here
+  // by its own sum. On the brochure's dark ground a shade only darkens a ground that everything on it is paler than; on
+  // white it is held as the lit effects' shade is, against the light fixture's near-black ink.
+  const constant = (file: string, name: string): number => {
+    const found = new RegExp(`const\\s+${name}\\s*(?::\\s*f32)?\\s*=\\s*([0-9.]+)\\s*;`).exec(read(file));
+    if (!found) throw new Error(`${file} does not declare const ${name}`);
+    return parseFloat(found[1]);
+  };
+  const ground = parseHex(tok('ground'));
+  const white = parseHex('#ffffff');
+  const INK = '#111111';
+  const textCap = Math.min(
+    ...['text', 'muted', 'accent'].map((n) => luminanceCap(tok(n), TEXT)),
+    luminanceCap(tok('edge'), EDGE),
+  );
+  const slabCap = Math.min(...['card', 'accent', 'field'].map((n) => luminanceCap(tok(n), EDGE)));
+  // White times (1 - k), as the shader does: the same as taking k of black from it.
+  const shade = (c: ReturnType<typeof parseHex>, k: number) => shadeLight(c, parseHex('#000000'), k);
+
+  it.each(['shadows', 'paper'] as const)('%s: applies both caps, through the halo of text and the slab boxes', (id) => {
+    const wgsl = read(`src/effects/${id}.wgsl`);
+    expect(wgsl).toMatch(/near_content\([^;]*LIGHT_NEAR_MAX, d\)/);
+    expect(wgsl).toMatch(/let d = textureSampleLevel\(halo_text/);
+    expect(wgsl).toMatch(/near_slab\([^;]*SLAB_NEAR_MAX/);
+    expect(wgsl).toMatch(/slab_distance\(/);
+  });
+
+  it('shadows: casts nothing near text, and on the dark ground only darkens what everything on it is paler than', () => {
+    expect(constant('src/effects/shadows.wgsl', 'LIGHT_NEAR_MAX')).toBe(0);
+    for (const name of ['text', 'muted', 'accent', 'edge', 'card', 'field'])
+      expect(luminance(parseHex(tok(name))), `--${name}`).toBeGreaterThan(luminance(ground));
+  });
+
+  it('shadows: the most it shades beside a slab on white keeps a dark slab at 3:1', () => {
+    const k = constant('src/effects/shadows.wgsl', 'SLAB_NEAR_MAX');
+    expect(luminance(shade(white, k))).toBeGreaterThanOrEqual(luminanceFloor(INK, EDGE));
+  });
+
+  it('paper: its most near text and beside a slab keeps the brochure under its caps and ink on white at 7:1 and 3:1', () => {
+    const near = constant('src/effects/paper.wgsl', 'LIGHT_NEAR_MAX');
+    const slab = constant('src/effects/paper.wgsl', 'SLAB_NEAR_MAX');
+    expect(luminance(addLight(ground, white, near))).toBeLessThanOrEqual(textCap);
+    expect(luminance(addLight(ground, white, slab))).toBeLessThanOrEqual(slabCap);
+    expect(luminance(shade(white, near))).toBeGreaterThanOrEqual(luminanceFloor(INK, TEXT));
+    expect(luminance(shade(white, slab))).toBeGreaterThanOrEqual(luminanceFloor(INK, EDGE));
+  });
+
+  it('would catch a shadow that was too deep beside a slab: its far maximum at ×2, on white, is under the floor of text', () => {
+    const far = constant('src/effects/shadows.wgsl', 'SHADOW_MAX') * 2;
+    expect(luminance(shade(white, far))).toBeLessThan(luminanceFloor(INK, TEXT));
   });
 });

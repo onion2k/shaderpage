@@ -29,7 +29,7 @@ export type Start =
   | { kind: 'guard' }
   /** This browser cannot draw the effect: the page is left as it is. */
   | { kind: 'unsupported'; reason: string }
-  /** Run, starting on unless the system asks for reduced motion (the visitor's own press then moves it, as in the brochure). */
+  /** Run, starting on unless the system asks for reduced motion and the effect moves (the visitor's own press then moves it, as in the brochure). */
   | { kind: 'run'; on: boolean };
 
 export interface StartFacts {
@@ -38,13 +38,15 @@ export interface StartFacts {
   has: Has;
   /** The system's reduced-motion setting at load. */
   reduced: boolean;
+  /** The effect has no motion of its own, so it starts on even under reduced motion. */
+  still: boolean;
 }
 
-export function decideStart({ existing, has, reduced }: StartFacts): Start {
+export function decideStart({ existing, has, reduced, still }: StartFacts): Start {
   if (existing) return { kind: 'guard' };
   const result = support(has);
   if (!result.ok) return { kind: 'unsupported', reason: result.reason };
-  return { kind: 'run', on: startsOn(reduced) };
+  return { kind: 'run', on: startsOn(reduced, still) };
 }
 
 export interface Attribute {

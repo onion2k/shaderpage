@@ -14,33 +14,47 @@ export type EffectId =
   | 'rain'
   | 'dissolve'
   | 'ink'
-  | 'garden';
+  | 'garden'
+  | 'shadows'
+  | 'paper'
+  | 'dapple';
 
 export interface EffectInfo {
   id: EffectId;
   /** What the menu shows. */
   label: string;
-  /** Draws every frame while chosen, and not only while something moves. Ripples, Dissolve and Ink bleed are not. */
+  /** Draws every frame while chosen, and not only while something moves. Ripples, Dissolve, Ink bleed, Shadows and Paper are not. */
   ambient: boolean;
   /** `#fx-page` has no ground of its own, so the texture's alpha says where the page has content. */
   masked: boolean;
-  /** Lights the ground, so the readability halo is held round content (plans/shader-effects.md, "Readability halo"). */
+  /**
+   * Changes the ground's brightness beside content (lights a dark ground, shades a light one), so the readability halo is
+   * made and the caps hold round content (plans/shader-effects.md, "Readability halo").
+   */
   brightens: boolean;
+  /**
+   * Has no motion of its own: nothing it draws changes unless the page does or scrolls. It stays on under reduced motion
+   * (plans/quiet-effects.md, decision 1). Shadows and Paper.
+   */
+  still: boolean;
 }
 
 export const EFFECTS: readonly EffectInfo[] = [
-  { id: 'ripples', label: 'Ripples', ambient: false, masked: false, brightens: false },
-  { id: 'godrays', label: 'Godrays', ambient: true, masked: true, brightens: true },
-  { id: 'cobwebs', label: 'Cobwebs', ambient: true, masked: true, brightens: false },
-  { id: 'snow', label: 'Snow', ambient: true, masked: true, brightens: false },
-  { id: 'smoke', label: 'Smoke and fire', ambient: true, masked: true, brightens: true },
-  { id: 'water', label: 'Water', ambient: true, masked: true, brightens: true },
-  { id: 'neon', label: 'Neon', ambient: true, masked: true, brightens: true },
-  { id: 'caustics', label: 'Caustics', ambient: true, masked: true, brightens: true },
-  { id: 'rain', label: 'Rain on the glass', ambient: true, masked: false, brightens: false },
-  { id: 'dissolve', label: 'Dissolve', ambient: false, masked: true, brightens: false },
-  { id: 'ink', label: 'Ink bleed', ambient: false, masked: true, brightens: true },
-  { id: 'garden', label: 'Garden', ambient: true, masked: true, brightens: true },
+  { id: 'ripples', label: 'Ripples', ambient: false, masked: false, brightens: false, still: false },
+  { id: 'godrays', label: 'Godrays', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'cobwebs', label: 'Cobwebs', ambient: true, masked: true, brightens: false, still: false },
+  { id: 'snow', label: 'Snow', ambient: true, masked: true, brightens: false, still: false },
+  { id: 'smoke', label: 'Smoke and fire', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'water', label: 'Water', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'neon', label: 'Neon', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'caustics', label: 'Caustics', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'rain', label: 'Rain on the glass', ambient: true, masked: false, brightens: false, still: false },
+  { id: 'dissolve', label: 'Dissolve', ambient: false, masked: true, brightens: false, still: false },
+  { id: 'ink', label: 'Ink bleed', ambient: false, masked: true, brightens: true, still: false },
+  { id: 'garden', label: 'Garden', ambient: true, masked: true, brightens: true, still: false },
+  { id: 'shadows', label: 'Shadows', ambient: false, masked: true, brightens: true, still: true },
+  { id: 'paper', label: 'Paper', ambient: false, masked: true, brightens: true, still: true },
+  { id: 'dapple', label: 'Dappled shade', ambient: true, masked: true, brightens: true, still: false },
 ];
 
 export const DEFAULT_EFFECT: EffectId = 'ripples';

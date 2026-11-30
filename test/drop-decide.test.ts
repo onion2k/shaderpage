@@ -17,19 +17,24 @@ const ALL = { drawableCanvas: true, updateElementGeometry: true, gpu: true, queu
 
 describe('decideStart', () => {
   it('runs, on, where the browser can and motion is not reduced', () => {
-    expect(decideStart({ existing: false, has: ALL, reduced: false })).toEqual({ kind: 'run', on: true });
+    expect(decideStart({ existing: false, has: ALL, reduced: false, still: false })).toEqual({ kind: 'run', on: true });
   });
   it('runs, but off, where the system asks for reduced motion', () => {
-    expect(decideStart({ existing: false, has: ALL, reduced: true })).toEqual({ kind: 'run', on: false });
+    expect(decideStart({ existing: false, has: ALL, reduced: true, still: false })).toEqual({ kind: 'run', on: false });
+  });
+  it('runs, on, for a still effect even where the system asks for reduced motion', () => {
+    expect(decideStart({ existing: false, has: ALL, reduced: true, still: true })).toEqual({ kind: 'run', on: true });
   });
   it('does nothing where another drop-in script is already here, whatever else is true', () => {
-    expect(decideStart({ existing: true, has: ALL, reduced: false })).toEqual({ kind: 'guard' });
-    expect(decideStart({ existing: true, has: { ...ALL, gpu: false }, reduced: true })).toEqual({ kind: 'guard' });
+    expect(decideStart({ existing: true, has: ALL, reduced: false, still: false })).toEqual({ kind: 'guard' });
+    expect(decideStart({ existing: true, has: { ...ALL, gpu: false }, reduced: true, still: false })).toEqual({
+      kind: 'guard',
+    });
   });
   it.each(['drawableCanvas', 'updateElementGeometry', 'gpu', 'queueDraw'] as const)(
     'is unsupported, with a reason, with no %s',
     (missing) => {
-      const result = decideStart({ existing: false, has: { ...ALL, [missing]: false }, reduced: false });
+      const result = decideStart({ existing: false, has: { ...ALL, [missing]: false }, reduced: false, still: false });
       expect(result.kind).toBe('unsupported');
       if (result.kind === 'unsupported') expect(result.reason.length).toBeGreaterThan(10);
     },

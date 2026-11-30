@@ -675,12 +675,18 @@ export function mount(options: MountOptions): Mount {
       const query = matchMedia('(prefers-reduced-motion: reduce)');
       reduced = query;
       onReduced = () => {
-        const next = onSettingChange({ reduced: query.matches, chosen, current: wanted });
+        const next = onSettingChange({
+          reduced: query.matches,
+          chosen,
+          current: wanted,
+          still: effectInfo(effect).still,
+        });
         if (next !== wanted) void request(next);
       };
       query.addEventListener('change', onReduced);
-      // Where motion is not wanted the page stays plain, and the control says off until it is pressed.
-      if (startsOn(query.matches)) await request(true, true);
+      // Where motion is not wanted the page stays plain, and the control says off until it is pressed, unless the first
+      // effect is still.
+      if (startsOn(query.matches, effectInfo(effect).still)) await request(true, true);
       else await request(false);
     },
     on: () => press(true),
