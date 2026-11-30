@@ -1,6 +1,6 @@
 # Scroll stretch: the scroll's bend taken out of Ripples into an effect of its own
 
-State: agreed 2026-11-30.
+State: landed on main at 728c0f9, 2026-11-30.
 
 ## Context
 
