@@ -34,6 +34,10 @@ fn canopy(p: vec2f, size: f32, soft: f32, seed: f32, t: f32, leaves: i32) -> f32
   let drift = vec2f(sin(t * 0.13 + seed), cos(t * 0.11 + seed * 1.7)) * size * 0.15;
   let at = (p + drift) / size;
   let cell = floor(at);
+  // The furthest a leaf can reach from its middle, in cells: half its longest axis at the largest leaf (1.2 of `size`),
+  // out to the end of its soft edge. A leaf whose middle is further than this covers nothing here, and `leaf` would
+  // give exactly 0, so it is skipped before its turn and sway are worked out: most of the nine cells' leaves are.
+  let reach = 0.6 * (1.0 + soft) * 1.001;
   var clear = 1.0;
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
@@ -41,6 +45,7 @@ fn canopy(p: vec2f, size: f32, soft: f32, seed: f32, t: f32, leaves: i32) -> f32
       for (var n = 0; n < leaves; n++) {
         let k = seed + f32(n) * 5.0;
         let mid = c + vec2f(hash(c, k + 1.0), hash(c, k + 2.0));
+        if (length(at - mid) > reach) { continue; }
         let sway = 0.3 * sin(t * (0.6 + 0.4 * hash(c, k + 3.0)) + hash(c, k + 4.0) * TAU);
         let turn = hash(c, k + 5.0) * TAU + sway;
         clear *= 1.0 - leaf((at - mid) * size, turn, size * (0.8 + 0.4 * hash(c, k + 6.0)), soft);
