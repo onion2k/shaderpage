@@ -1,6 +1,6 @@
 # A link to an effect: `?effect=` and its settings in the address
 
-State: agreed 2026-11-30.
+State: landed on main at 4634085, 2026-11-30.
 
 ## Context
 
