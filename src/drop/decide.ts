@@ -121,3 +121,32 @@ export function rootLine(attribute: string, selector: string, problem: 'matches'
   const then = attribute === ROOT_ATTRIBUTE ? 'the effect does not start' : 'it is ignored';
   return `${TAG} ${attribute}="${selector}" ${what}; ${then}.`;
 }
+
+/** What entry.ts reads of one `<img>`: where it was loaded from (`currentSrc`), and whether it has a `crossorigin` attribute. */
+export interface ImageFacts {
+  currentSrc: string;
+  crossorigin: boolean;
+}
+
+/**
+ * How many of the images are certainly left out of the canvas: loaded over http or https from another origin than the
+ * page's, with no `crossorigin` attribute (the browser will not draw such an image into a canvas that can be read). An
+ * image with the attribute is not counted: it is drawn, or its server refused and it failed to load at all.
+ */
+export function foreignImages(images: readonly ImageFacts[], pageOrigin: string): number {
+  return images.filter((image) => {
+    if (image.crossorigin) return false;
+    try {
+      const url = new URL(image.currentSrc);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== pageOrigin;
+    } catch {
+      return false;
+    }
+  }).length;
+}
+
+/** The console's line for the images that are not drawn while the effect is on. */
+export function foreignImagesLine(count: number): string {
+  const these = count === 1 ? '1 image comes' : `${count} images come`;
+  return `${TAG} ${these} from another site and ${count === 1 ? 'is' : 'are'} not drawn while the effect is on (the browser leaves ${count === 1 ? 'it' : 'them'} out of the canvas).`;
+}

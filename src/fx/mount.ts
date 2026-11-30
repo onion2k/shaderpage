@@ -10,7 +10,7 @@ import { createRenderer, type Renderer } from '../canvas/renderer';
 import { gridSize } from '../canvas/sizing';
 import { probe, support } from '../canvas/support';
 import { createPins, type Pins } from '../canvas/pins';
-import { carryBodyBox, setMasked, unwrap, wrap, type Wrapped } from '../canvas/wrap';
+import { carryBodyBox, setCarriers, setMasked, unwrap, wrap, type Wrapped } from '../canvas/wrap';
 import type { Clock } from '../clock';
 import { uniformBoxes, type Block } from '../effects/boxes';
 import { DEFAULT_EFFECT, EFFECTS, effectInfo, type EffectId } from '../effects/catalog';
@@ -60,6 +60,11 @@ export interface MountOptions {
    * cannot be read throws, which stops effects. `blocked` is why the effects that paint their own ground (the masked
    * ones) cannot run on this page, or null: they are then refused, with that reason, and the rest run. */
   ground(): GroundReading;
+  /**
+   * The elements that paint the ground the page shows, found again on a page that has changed (the generic path: a walk
+   * down from the root). Given the colours the carriers were read with. A page with none, as the brochure, has no reader.
+   */
+  carriers?(root: HTMLElement, colours: readonly string[]): readonly HTMLElement[];
   /** Each effect's colours, read when the page is wrapped. */
   tints(): Tints;
   clock: Clock;
@@ -143,6 +148,8 @@ interface Session {
   blocks: Block[];
   /** The ground colour, read when the page was wrapped. */
   ground: Colour;
+  /** What the carriers were read with, to know a new element that carries the same. */
+  carrierColours: readonly string[];
   tints: Tints;
 }
 
@@ -411,13 +418,20 @@ export function mount(options: MountOptions): Mount {
       remeasuring: 0,
       blocks: [],
       ground: reading.colour,
+      carrierColours: reading.carrierColours ?? [],
       tints: options.tints(),
     };
     session = current;
     applyAmounts(renderer);
-    const remeasure = () => {
+    // Says whether the elements that paint the ground changed (found again first, so that the measure sees them as the
+    // canvas does, and a page that replaces its `main` has the new one marked).
+    const refind = (): boolean =>
+      options.carriers !== undefined && setCarriers(wrapped, options.carriers(wrapped.site, current.carrierColours));
+    const remeasure = (): boolean => {
+      const marked = refind();
       current.blocks = options.measure(container);
       for (const h of hooksList) h.remeasure?.(current.blocks, container);
+      return marked;
     };
     remeasure();
 
@@ -433,9 +447,9 @@ export function mount(options: MountOptions): Mount {
         current.remeasuring = 0;
         if (session !== current) return;
         const before = current.blocks;
-        remeasure();
-        // Painted again only where the blocks moved: a change that moved none has nothing new to draw.
-        if (!sameBlocks(before, current.blocks)) canvas.requestPaint();
+        const marked = remeasure();
+        // Painted again only where the blocks moved or the ground's carriers did: a change that moved none has nothing new to draw.
+        if (marked || !sameBlocks(before, current.blocks)) canvas.requestPaint();
       });
     }
 
@@ -614,7 +628,12 @@ export function mount(options: MountOptions): Mount {
     const made: { wrapped?: Wrapped } = {};
     try {
       // Every page starts as its first effect, with that effect's ground; the effect chosen is switched to once it is up.
-      made.wrapped = wrap(root, { toAddress: firstLoad, ground: reading.colour, masked: effectInfo(first).masked });
+      made.wrapped = wrap(root, {
+        toAddress: firstLoad,
+        ground: reading.colour,
+        masked: effectInfo(first).masked,
+        carriers: reading.carriers,
+      });
       renderer.attach(made.wrapped.canvas);
       open(made.wrapped, renderer, reading);
       void syncEffect();

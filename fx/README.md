@@ -82,12 +82,14 @@ Snow's flakes and water's amount are for a 1280 by 800 window, and scale with th
 
 ## Light pages and dark pages
 
-The script reads your page's background colour. On a dark page the lights (Godrays, Caustics, Neon, Smoke and fire,
+The script reads your page's background colour from what covers most of the page: `body`, or, where a wrapper such as `<main>` paints the page and covers more than half of it, that wrapper. While an effect that paints the background itself is on (all but Ripples, Rain and Scroll stretch), that wrapper's own background is taken away, and put back when the effect is off. On a dark page the lights (Godrays, Caustics, Neon, Smoke and fire,
 Water) brighten it. On a light page they shade it instead, and the effects use darker colours that show against it.
 Ink bleed uses the colours of your own page: the ink is the colour of the text or box it runs out of.
 
 The background must be a plain colour. Over a gradient or an image, only Ripples, Rain and Scroll stretch run; the others do not start,
 and the console says why.
+
+If a coloured wrapper holds a paler one that covers most of the page (a grey margin round a white sheet), the effect draws the margin in the sheet's colour while it is on. Set `data-fx-root` to the sheet to keep the margin as it is.
 
 To use your own colours, set any of these on the element that is drawn (`body`, or your `data-fx-root`):
 
@@ -134,6 +136,9 @@ the effect off puts them all back:
   on. It saves nothing: a reload starts bare.
 - **Ripples** no longer bends the page as it scrolls; that is Scroll stretch, `fx-stretch.js`. A `data-bend` on
   `fx-ripples.js` is now ignored, with a line in the console.
+- **Images from other sites** are not drawn while the effect is on: the browser leaves them out of the canvas, unless the
+  other site allows it (CORS) and the image has a `crossorigin` attribute. The console says how many there are. Images
+  served from your own site are drawn as usual.
 - **Shadows** casts from anything your page paints a background on: cards, buttons, fields, and a coloured band such as
   a header. An element with a `box-shadow` of its own gets a second shadow; leave Shadows off on such a page, or take the
   page's own shadows away.

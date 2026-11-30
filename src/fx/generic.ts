@@ -4,11 +4,11 @@
 // measure-generic.ts do, and are held by their unit tests.
 import { groundMode, type GroundMode } from '../effects/ground-mode';
 import { measureGeneric } from './measure-generic';
-import { readGround } from './ground';
+import { findCarriers, readGround } from './ground';
 import { readTints } from './tints';
 import type { MountOptions } from './mount';
 
-export function genericReaders(root: HTMLElement): Pick<MountOptions, 'ground' | 'tints' | 'measure'> {
+export function genericReaders(root: HTMLElement): Pick<MountOptions, 'ground' | 'tints' | 'measure' | 'carriers'> {
   let measure: ReturnType<typeof measureGeneric> | undefined;
   let mode: GroundMode = 0;
   return {
@@ -18,6 +18,7 @@ export function genericReaders(root: HTMLElement): Pick<MountOptions, 'ground' |
       mode = groundMode(reading.colour);
       return reading;
     },
+    carriers: (site, colours) => findCarriers(site, colours),
     tints: () => readTints(root, mode),
     measure(container) {
       return measure ? measure(container) : [];

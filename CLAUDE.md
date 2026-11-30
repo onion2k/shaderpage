@@ -73,8 +73,11 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   `console.info` line), and where the first effect is one, nothing starts. A `MutationObserver` on the wrapped root
   (subtree, `childList`, `class` and `style`) measures again at most once an animation frame, and asks for a paint only
   where the blocks moved; it is closed with the session, and cannot see the canvas, container, `html` or style, which are
-  outside the root. The generic path: `ground.ts` (`readGround(root)`: computed `background-color` of the root and its
-  ancestors laid over white, `decideGround` pure), `tints.ts` (`DEFAULT_TINTS`, held equal to `tokens.css` by
+  outside the root. The generic path: `ground.ts` (`readGround(root)`: computed `background-color` of the root's ancestors and the root, laid over white,
+  then of what covers the page below it: the one child at each level whose box is half the root's area or more (`COVERS`),
+  fixed ones passed over, so a white `main` on a teal `body` is the ground (`plans/covering-ground.md`); the elements
+  below the root that painted are the carriers, marked `data-htmlgpu-fx="ground"` by `wrap.ts` and cleared by the
+  sheet while a masked effect runs, found again on each measure by `findCarriers`; `decideGround` pure over the chain), `tints.ts` (`DEFAULT_TINTS`, held equal to `tokens.css` by
   `test/fx-tints.test.ts`; `--fx-<name>` on the root overrides; rain is the root's `color`; `decideTints` pure),
   `measure-generic.ts` (`measureGeneric(ground)`: reads facts, `classify` pure; `h1`-`h6`, controls, `hr` and wide
   borders, and cards by background or border at 48 by 48 or more; `[data-fx-solid]` adds, `[data-fx-ignore]` leaves out
@@ -94,10 +97,11 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   `dist/fx/fx-<id>.js`, then `fx/README.md` copied beside them. `fx/README.md`: the readme for a page's author; its words
   are `plans/drop-in-words.md`, agreed by Chris, and every figure in it (settings, ranges, `--fx-*` names, sizes) was read
   from the code by hand, not by a test. `test/drop-checks.ts` (+ its test) reads a built file for what must not be in it.
-- `fixtures/`: seven host pages, plain HTML with one script tag chosen by `?fx=<id>` (and `&fx2=` for a second):
+- `fixtures/`: eight host pages, plain HTML with one script tag chosen by `?fx=<id>` (and `&fx2=` for a second):
   `light.html` (white, a fixed header, a sticky aside, cards, a form, long), `dark.html` (the same on the brochure's
   dark), `root.html` (`data-fx-root`, with a fixed element inside and one outside), `control.html` (`data-fx-control`),
-  `gradient.html` (a gradient on `body`), `two.html` (two scripts), and `minimal.html` (the core with no drop-in file).
+  `gradient.html` (a gradient on `body`), `two.html` (two scripts), `sheet.html` (a white `main` on a teal `body`, as tombola.co.uk is built; `?swap` replaces
+  `main` 1 s in, `?nested` puts a grey wrapper round it; two images from `[::1]`, another origin), and `minimal.html` (the core with no drop-in file).
 - `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the sixteen effects, their labels, and which
   are ambient, masked, brighten the ground (lighten a dark one or shade a light one) and still (no motion of their own: Shadows and Paper): said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
   `preference.ts` (what the effects state should be from the reduced-motion setting, whether the effect is still (a still one is on under reduced motion), and whether the visitor has used the
@@ -232,6 +236,12 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 - Resize, zoom or ratio change makes snow, smoke and water again at the new grid size, so their state is lost; the
   blocks are measured again (held for blocks and for the pool's size; the loss is not tested).
 - A press, a sweep or a drag on touch tears webs, brushes snow, stirs smoke and pours water: no touch test.
+- A ground painted by a wrapper (`smoke/drop.spec.ts`, `smoke/light.spec.ts`, `sheet.html`): snow drawn over the white
+  `main`, the lit effects at 8 levels and 7:1 and 3:1, the marks gone after off, Ripples leaving `main` alone, a swapped
+  `main` marked within a frame, and the `[fx]` line counting images from another origin with no `crossorigin` (all held).
+  A grey wrapper round a white sheet: its margin is drawn white while a masked effect runs (held, as the readme says). Not
+  held: a page whose ground changes colour while open keeps the first reading; a page whose `body` colour shows through a
+  header with no background of its own gets that header drawn in the sheet's colour.
 - A host page (`smoke/host.spec.ts`, `fixtures/minimal.html`): `body` as the root wraps and unwraps to the same nodes in
   the same order with scroll and focus (held, with five turns); a gradient ground refuses the masked effects, and
   Ripples runs (held); a node added to the root is measured (held). Not tried: a root whose ground is a `color()` or
