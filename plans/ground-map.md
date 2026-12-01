@@ -1,6 +1,6 @@
 # The ground map: a ground colour for each part of the page, not one for the whole page
 
-State: building, part 7 of 7.
+State: landed on main at ea3fca3, 2026-12-01.
 
 ## Context
 
