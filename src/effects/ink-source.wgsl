@@ -34,11 +34,11 @@ fn source_cells(@builtin(global_invocation_id) id: vec3u) {
     for (var i = 0; i < 4; i++) {
       let p = clamp(vec2i(origin + (vec2f(f32(i), f32(j)) + 0.5) * 0.25 * span), vec2i(0), last);
       let c = textureLoad(tex, p, 0);
-      let m = solid_mask(c);
+      let m = solid_mask(c, p);
       solid = max(solid, m);
       colour += c.rgb * m;
       weight += m;
-      all += mix(u.ground.rgb, c.rgb, c.a);
+      all += mix(ground_at(p), c.rgb, c.a);
     }
   }
   let centre = (vec2f(id.xy) + vec2f(0.5)) * cells.size;

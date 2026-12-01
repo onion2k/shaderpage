@@ -72,6 +72,9 @@ fn clumps(p: vec2f, t: f32) -> f32 {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
   let size = u.params[0].y;
@@ -79,7 +82,7 @@ fn clumps(p: vec2f, t: f32) -> f32 {
   // Where the canopy is open there are no leaves to work out: the ground as the page draws it. This is most of the cost
   // saved while scrolling, when every pixel is drawn every frame.
   let thick = clumps(css, t);
-  if (thick <= 0.0) { return over(c, u.ground.rgb); }
+  if (thick <= 0.0) { return over(c, gnd); }
   // The near leaves are the sharper, two to a cell; the far ones larger and soft, as their shadows fall from further off.
   let near = canopy(css, size * 0.55, 0.35, 3.0, t, 2);
   let far = canopy(css + vec2f(37.0, 91.0), size, 0.7, 17.0, t * 0.7, 1);
@@ -89,10 +92,10 @@ fn clumps(p: vec2f, t: f32) -> f32 {
   let sun = thick * (1.0 - shade);
 
   let d = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
-  let light = u.ground_mode > 0.5;
+  let light = mode > 0.5;
   let open = select(sun * SUN_MAX, shade * SHADE_MAX, light) * u.params[0].x;
   var k = near_content(open, select(LIGHT_NEAR_MAX, SHADE_NEAR_MAX, light), d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(css));
-  let tint = select(u.tint.rgb, u.tint2.rgb, light);
-  return over(c, lay(u.ground.rgb, tint, k));
+  let tint = select(u.tint.rgb, u.tint2_light.rgb, light);
+  return over(c, lay(gnd, tint, k, ip));
 }

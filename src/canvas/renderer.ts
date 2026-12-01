@@ -5,9 +5,12 @@
 // it split from main.ts the page's wiring could not be read apart from the GPU's calls, and the shaders' compile
 // check would have nowhere to live.
 import { DEFAULT_EFFECT, type EffectId } from '../effects/catalog';
-import { haloSource } from '../effects/sources';
-import { UNIFORM_FLOATS } from '../effects/uniforms';
+import type { Colour } from '../effects/colour';
+import { BANDS_MAX, type GroundRect } from '../effects/ground-map';
+import { groundMapSource, haloSource } from '../effects/sources';
+import { GROUND, UNIFORM_FLOATS } from '../effects/uniforms';
 import type { EffectModule } from '../fx/module';
+import { createGroundMap, type GroundMap } from './ground-map';
 import type { SimEnv, SimGpu, SimPlan } from './sim-gpu';
 
 export class RendererError extends Error {
@@ -37,9 +40,11 @@ export interface Renderer {
   use(id: EffectId): Promise<void>;
   /**
    * Copies the element, as the browser last painted it, into the texture and tells the browser where it sits, then
-   * makes the halo from it if the effect drawn needs one. The uniforms are the ones the halo reads (ground, scale, size).
+   * makes the ground texture (the base ground, the bands in view over it) and the halo from it if the effect drawn needs
+   * one. The uniforms are the ones the halo reads (ground, scale, size). Where no ground is given, the texture is the
+   * ground colour in the uniforms, which the brochure's is.
    */
-  upload(element: Element, uniforms: Float32Array): boolean;
+  upload(element: Element, uniforms: Float32Array, ground?: { base: Colour; rects: readonly GroundRect[] }): boolean;
   /** Runs a frame of the simulation of the effect drawn: the page's move, then the steps. Nothing where there is none. */
   simulate(plan: SimPlan): void;
   /** What a test asks of the simulation's state, read back from the GPU; null where the effect has none. */
@@ -51,6 +56,8 @@ export interface Renderer {
   setAmount(id: EffectId, amount: number | undefined): void;
   /** Draws the texture through the effect's shader with these uniforms. False where there is nothing yet to draw. */
   draw(uniforms: Float32Array): boolean;
+  /** The ground texture as last drawn, four bytes a pixel in rows of `width`; for tests. */
+  readGround(): Promise<{ width: number; height: number; data: Uint8Array } | null>;
   /** The distance field as last made, one byte a texel at half the canvas's size, rows of `width`; for tests. */
   readHalo(which?: 'all' | 'text'): Promise<{ width: number; height: number; data: Uint8Array } | null>;
   destroy(): void;
@@ -106,6 +113,8 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
           visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE,
           buffer: { type: 'uniform' },
         },
+        // The ground's colour at each pixel (src/canvas/ground-map.ts).
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE, texture: { sampleType: 'float' } },
       ],
     });
     // Two fields, each CSS pixels to the nearest solid pixel: from every solid pixel (binding 0, which light is blocked
@@ -152,6 +161,13 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
     const distPipeline = haloPass('fs_dist', 'r8unorm');
     const invalidHalo = await device.popErrorScope();
     if (invalidHalo) throw new RendererError(`the halo pipeline was refused: ${invalidHalo.message}`);
+
+    const groundModule = await compile(groundMapSource());
+    if (groundModule.error) throw new RendererError(`the ground map ${groundModule.error}`);
+    device.pushErrorScope('validation');
+    const groundMap: GroundMap = createGroundMap(device, groundModule.module, BANDS_MAX);
+    const invalidGround = await device.popErrorScope();
+    if (invalidGround) throw new RendererError(`the ground map pipeline was refused: ${invalidGround.message}`);
 
     const pipelines = new Map<EffectId, Promise<GPURenderPipeline | string>>();
     const ready = new Map<EffectId, GPURenderPipeline>();
@@ -240,6 +256,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
       seedD?.destroy();
       haloTexture?.destroy();
       haloText?.destroy();
+      const groundTexture = groundMap.ensure(width, height);
       texture = device.createTexture({
         size: { width, height },
         format: 'rgba8unorm',
@@ -265,6 +282,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
           { binding: 0, resource: texture.createView() },
           { binding: 1, resource: sampler },
           { binding: 2, resource: { buffer: uniformBuffer } },
+          { binding: 3, resource: groundTexture.createView() },
         ],
       });
       const seeds = (t: GPUTexture) =>
@@ -360,7 +378,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
         });
       },
 
-      upload(element, uniforms) {
+      upload(element, uniforms, ground) {
         if (!canvas) throw new RendererError('upload before attach');
         const { width, height } = canvas;
         if (width < 1 || height < 1) return false;
@@ -390,6 +408,15 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
           height,
           amount: amounts.get(current),
         });
+        // The ground first, since the halo's seeds and the simulations' grids will read it. Where none is given it is the
+        // one colour of the uniforms (the page's own).
+        groundMap.draw(
+          ground ?? {
+            base: { r: uniforms[GROUND], g: uniforms[GROUND + 1], b: uniforms[GROUND + 2], a: 1 },
+            rects: [],
+          },
+          width / Math.max(1, canvas.clientWidth),
+        );
         if (brightens(current) || gpu) write(uniforms);
         if (brightens(current)) makeHalo();
         if (gpu && pageGroup) {
@@ -439,6 +466,8 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
         return true;
       },
 
+      readGround: () => groundMap.read(),
+
       async readHalo(which = 'all') {
         const field = which === 'text' ? haloText : haloTexture;
         if (!field) return null;
@@ -475,6 +504,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
         haloText?.destroy();
         texture = seedA = seedB = seedC = seedD = haloTexture = haloText = undefined;
         pageGroup = seedGroupA = seedGroupB = seedGroupC = seedGroupD = haloGroup = undefined;
+        groundMap.destroy();
         uniformBuffer.destroy();
         context?.unconfigure();
         context = undefined;

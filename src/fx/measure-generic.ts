@@ -10,13 +10,12 @@
 import type { Block } from '../effects/boxes';
 import type { Colour } from '../effects/colour';
 import { parseColour } from '../effects/colour';
+import { decideBand, differs, FIELDS, groundBeneath, HEADINGS, laid, MIN_CARD, type Band } from './bands';
+import { FX_ATTR } from '../canvas/wrap-style';
 
-/** A card is at least this many CSS px each way. */
-export const MIN_CARD = 48;
+export { MIN_CARD };
 /** A border is a rule where it is wider than this share of the root's width. */
 export const RULE_SHARE = 0.6;
-/** A background differs from the ground when some channel is further off than this (about 8 of 255). */
-const DIFFERS = 0.03;
 /** The most elements read in one measure, so that a page of many thousands cannot make one frame long. */
 export const MAX_ELEMENTS = 5000;
 
@@ -46,18 +45,23 @@ export interface ElementFacts {
   background: Colour | null;
   /** Has a background image or gradient. */
   hasImage: boolean;
+  /** The computed `border-radius` of any corner is more than 0. */
+  radius: boolean;
+  /** Has a `box-shadow`. */
+  shadow: boolean;
+  /** The computed `position`. */
+  position: string;
+  /** The parent's content box (inside its border and padding), in page coordinates; null with no parent in the root. */
+  parentBox: Box | null;
+  /** The border box of the previous and the next sibling element that is laid out, or null. */
+  prev: Box | null;
+  next: Box | null;
+  /** The height of the view (the scrolling element), in CSS px. */
+  viewHeight: number;
+  /** Has `data-fx-ground`: a band, of any size, if it has a plain colour. */
+  groundMark: boolean;
   /** The width of each border that is drawn (a style, a width and a colour that shows), else 0. */
   border: { top: number; right: number; bottom: number; left: number };
-}
-
-const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-const FIELDS = new Set(['input', 'select', 'textarea']);
-
-function differs(background: Colour, ground: Colour): boolean {
-  const a = background.a;
-  if (a <= 0) return false;
-  const over = (c: 'r' | 'g' | 'b') => background[c] * a + ground[c] * (1 - a);
-  return (['r', 'g', 'b'] as const).some((c) => Math.abs(over(c) - ground[c]) > DIFFERS);
 }
 
 const has = (r: Box) => r.width > 0 && r.height > 0;
@@ -102,6 +106,13 @@ export function classify(facts: ElementFacts, ground: Colour, rootWidth: number)
 // Elements that hold no layout of their own to read.
 const SKIP = new Set(['script', 'style', 'link', 'meta', 'noscript', 'template', 'head', 'title', 'br', 'wbr', 'area']);
 
+const RADII = [
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
+];
+
 const origin = (container: HTMLElement) => {
   const r = container.getBoundingClientRect();
   return { x: r.left - container.scrollLeft, y: r.top - container.scrollTop };
@@ -116,18 +127,66 @@ function drawn(style: CSSStyleDeclaration, side: 'Top' | 'Right' | 'Bottom' | 'L
   return colour && colour.a <= 0 ? 0 : width;
 }
 
+/** What one measure found: the blocks, and the bands of colour (in document order, so an inner one after its outer). */
+export interface Measured {
+  blocks: Block[];
+  bands: Band[];
+}
+
 /**
- * The generic measure for a page, given the ground that was read. The elements read are those inside the container's
- * one child (the root), which is not itself a block.
+ * The generic measure for a page, given the base ground that was read. The elements read are those inside the
+ * container's one child (the root), which is not itself a block. Each element is judged against the ground beneath it:
+ * the innermost band that holds it, else the base. A marked band's computed background is transparent (the sheet
+ * clears it), so the colour it had is kept by element between measures. The covering walk's carriers are marked before the
+ * first measure, so their colours, read by the walk, are handed in as `carriers` to start what is kept (a grey wrapper
+ * round a white sheet is then a band in its own grey).
  */
-export function measureGeneric(ground: Colour): (container: HTMLElement) => Block[] {
+export function measureGeneric(
+  ground: Colour,
+  carriers: readonly { el: HTMLElement; colour: Colour }[] = [],
+): (container: HTMLElement) => Measured {
+  const kept = new WeakMap<HTMLElement, Colour>();
+  for (const c of carriers) kept.set(c.el, c.colour);
   return (container) => {
     const site = container.firstElementChild;
-    if (!(site instanceof HTMLElement)) return [];
+    if (!(site instanceof HTMLElement)) return { blocks: [], bands: [] };
     const at = origin(container);
     const page = (r: DOMRect): Box => ({ x: r.left - at.x, y: r.top - at.y, width: r.width, height: r.height });
-    const rootWidth = site.getBoundingClientRect().width;
+    const siteRect = site.getBoundingClientRect();
+    const rootWidth = siteRect.width;
+    const viewHeight = container.clientHeight;
+    const parents = new Map<HTMLElement, Box>();
+    const parentBox = (p: HTMLElement | null): Box | null => {
+      if (!p) return null;
+      let box = parents.get(p);
+      if (!box) {
+        const s = getComputedStyle(p);
+        const n = (k: string) => parseFloat(s.getPropertyValue(k)) || 0;
+        const r = page(p.getBoundingClientRect());
+        const l = n('border-left-width') + n('padding-left');
+        const t = n('border-top-width') + n('padding-top');
+        box = {
+          x: r.x + l,
+          y: r.y + t,
+          width: r.width - l - n('border-right-width') - n('padding-right'),
+          height: r.height - t - n('border-bottom-width') - n('padding-bottom'),
+        };
+        parents.set(p, box);
+      }
+      return box;
+    };
+    const sibling = (el: HTMLElement, way: 'previousElementSibling' | 'nextElementSibling'): Box | null => {
+      for (let s = el[way]; s; s = s[way]) {
+        if (SKIP.has(s.localName)) continue;
+        const r = page(s.getBoundingClientRect());
+        if (r.width > 0 && r.height > 0) return r;
+      }
+      return null;
+    };
+    const rootArea = rootWidth * siteRect.height;
     const blocks: Block[] = [];
+    const bands: Band[] = [];
+    const isBand = new WeakMap<HTMLElement, Colour>();
     const elements = site.querySelectorAll('*');
     const count = Math.min(elements.length, MAX_ELEMENTS);
     for (let i = 0; i < count; i++) {
@@ -145,7 +204,10 @@ export function measureGeneric(ground: Colour): (container: HTMLElement) => Bloc
         range.selectNodeContents(el);
         textRect = page(range.getBoundingClientRect());
       }
-      const background = parseColour(style.backgroundColor);
+      // A marked element reads transparent: the colour it had is the one kept.
+      const marked = el.getAttribute(FX_ATTR) === 'ground';
+      const read = parseColour(style.backgroundColor);
+      const background = marked ? (kept.get(el) ?? null) : read && read.a > 0 ? read : null;
       const facts: ElementFacts = {
         tag,
         role: el.getAttribute('role'),
@@ -154,8 +216,16 @@ export function measureGeneric(ground: Colour): (container: HTMLElement) => Bloc
         ignored,
         rect: page(rect),
         textRect,
-        background: background && background.a > 0 ? background : null,
+        background,
         hasImage: style.backgroundImage !== 'none',
+        radius: RADII.some((side) => parseFloat(style.getPropertyValue(side)) > 0),
+        shadow: style.boxShadow !== 'none',
+        position: style.position,
+        parentBox: parentBox(el.parentElement),
+        prev: sibling(el, 'previousElementSibling'),
+        next: sibling(el, 'nextElementSibling'),
+        viewHeight,
+        groundMark: el.hasAttribute('data-fx-ground'),
         border: {
           top: drawn(style, 'Top'),
           right: drawn(style, 'Right'),
@@ -163,8 +233,20 @@ export function measureGeneric(ground: Colour): (container: HTMLElement) => Bloc
           left: drawn(style, 'Left'),
         },
       };
-      blocks.push(...classify(facts, ground, rootWidth));
+      const chain: (Colour | null)[] = [];
+      for (let p = el.parentElement; p && p !== container; p = p.parentElement) chain.unshift(isBand.get(p) ?? null);
+      const beneath = groundBeneath(chain, ground);
+      let out = classify(facts, beneath, rootWidth);
+      if (!ignored && decideBand(facts, beneath, rootArea) && background) {
+        const colour = laid(background, beneath);
+        kept.set(el, background);
+        isBand.set(el, colour);
+        bands.push({ ...facts.rect, colour, el });
+        // A band is ground, not a slab: its own rules (a drawn border) stay.
+        out = out.filter((b) => b.kind !== 'card');
+      }
+      blocks.push(...out);
     }
-    return blocks;
+    return { blocks, bands };
   };
 }

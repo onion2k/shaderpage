@@ -55,6 +55,9 @@ fn value_noise(p: vec2f, z: f32) -> f32 {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   // Painted opaque: the page's own pixel, exactly.
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
   let q = css / CELL;
@@ -84,21 +87,22 @@ fn value_noise(p: vec2f, z: f32) -> f32 {
   let kf = min(FLAME_STRENGTH * flame + GLOW_STRENGTH * glow, 1.0);
   let ks = SMOKE_STRENGTH * smoothstep(0.02, 0.8, veil);
   let total = min(kf + ks, LIGHT_FAR_MAX);
-  if (total <= 0.0) { return over_ground(c); }
+  if (total <= 0.0) { return over_ground(c, ip); }
 
   // The flame's colour, all from the token: red where it is cool, the token itself in the body of the tongue, and a hot
   // yellow-white at its heart.
-  let peak = max(u.tint.r, max(u.tint.g, u.tint.b));
-  let red = vec3f(u.tint.r, u.tint.g * 0.32, u.tint.b * 0.25);
-  let yellow = vec3f(peak, mix(u.tint.g, peak, 0.9), mix(u.tint.b, peak, 0.55));
-  let fire = mix(mix(red, u.tint.rgb, smoothstep(0.12, 0.5, tongue)), yellow, core);
+  let t1 = tint_at(ip);
+  let peak = max(t1.r, max(t1.g, t1.b));
+  let red = vec3f(t1.r, t1.g * 0.32, t1.b * 0.25);
+  let yellow = vec3f(peak, mix(t1.g, peak, 0.9), mix(t1.b, peak, 0.55));
+  let fire = mix(mix(red, tint_at(ip), smoothstep(0.12, 0.5, tongue)), yellow, core);
   let share = kf / max(kf + ks, 1e-4);
-  let colour = mix(u.tint2.rgb, fire, share);
+  let colour = mix(tint2_at(ip), fire, share);
 
   let dsolid = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
   var k = near_content(total, LIGHT_NEAR_MAX, dsolid);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(css));
   // Laid over the ground, not added to it: where the cap holds the light the ground only loses to the colour.
-  let lit = mix(u.ground.rgb, colour, k);
+  let lit = mix(gnd, colour, k);
   return over(c, lit);
 }

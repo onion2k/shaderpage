@@ -22,6 +22,7 @@ import {
   capReport,
   diff,
   expectRest,
+  groundChange,
   patchMeans,
   regionDiff,
   REMOVALS,
@@ -1214,7 +1215,7 @@ test.describe('a ground painted by a wrapper, not by body (plans/covering-ground
     });
     await openFx(page, 'sheet.html', 'snow');
     expect(await sheetState(page)).toMatchObject({
-      marked: ['main'],
+      marked: ['header', 'main', 'footer'],
       mainMark: 'ground',
       mainBackground: CLEAR,
       html: 'masked',
@@ -1238,7 +1239,7 @@ test.describe('a ground painted by a wrapper, not by body (plans/covering-ground
     for (let i = 0; i < 5; i++) {
       await page.evaluate(() => window.fx?.on());
       await frames(page, 2);
-      expect((await sheetState(page)).marked).toEqual(['main']);
+      expect((await sheetState(page)).marked).toEqual(['header', 'main', 'footer']);
       await page.evaluate(() => window.fx?.off());
       await frames(page, 2);
     }
@@ -1294,7 +1295,11 @@ test.describe('a ground painted by a wrapper, not by body (plans/covering-ground
     expect(swap.marked, 'the new main was found marked').toBeGreaterThan(0);
     expect(swap.marked - swap.seen, 'frames from the replacement to its mark').toBeLessThanOrEqual(2);
     const state = await sheetState(page);
-    expect(state.marked, 'one main marked, the old one gone').toEqual(['main']);
+    expect(state.marked, 'one main marked, the old one gone, with the header and footer').toEqual([
+      'header',
+      'main',
+      'footer',
+    ]);
     expect(state.mainBackground).toBe(CLEAR);
     expect(await page.evaluate(() => window.fx?.state().running)).toBe(true);
     const differing = await flakesOver(page, plain);
@@ -1302,7 +1307,7 @@ test.describe('a ground painted by a wrapper, not by body (plans/covering-ground
     expect(differing, 'pixels of the new sheet’s open white that snow changed').toBeGreaterThan(200);
   });
 
-  test('the nested case: a grey wrapper round the sheet is cleared too, and its margin is drawn as the new ground, inside the margin only', async ({
+  test('criterion 14, the nested case: a grey wrapper round the sheet is cleared too, and its margin is drawn grey, as the plain page draws it', async ({
     page,
   }) => {
     // The plain page: the grey is seen round the white sheet, and the header is teal.
@@ -1320,12 +1325,31 @@ test.describe('a ground painted by a wrapper, not by body (plans/covering-ground
 
     await openFx(page, 'sheet.html', 'snow', { query: '&nested' });
     const state = await sheetState(page);
-    expect(state.marked.length, 'the grey wrapper and the sheet are both carriers').toBe(2);
+    expect(state.marked, 'the teal header, the grey wrapper, the sheet and the teal footer').toEqual([
+      'header',
+      'div',
+      'main',
+      'footer',
+    ]);
     const lit = await shot(page);
     const [margin, header] = await patchMeans(page, lit, at, 3, 1);
-    // The margin is the sheet's white now (flakes may brighten or shade it a little); the teal header is still teal.
-    expect(margin, 'the margin as drawn').toBeGreaterThan(236);
+    console.log(
+      `sheet.html?nested snow: margin ${margin.toFixed(1)} (plain ${plainMargin.toFixed(1)}), header ${header.toFixed(1)}`,
+    );
+    // The margin is its own grey, as the plain page draws it (a flake may land on a patch: a few levels at most).
+    expect(Math.abs(margin - plainMargin), 'the margin as drawn against the plain page, in levels').toBeLessThanOrEqual(
+      3,
+    );
+    expect(margin, 'and not the sheet’s white').toBeLessThan(230);
     expect(header, 'the header as drawn').toBeCloseTo(plainHeader, -1);
+    // The margin as a whole: a strip of it down the left, drawn grey but for flakes.
+    const strip = await groundChange(page, plain, lit, {
+      rects: [{ x: 0, y: 300, width: 40, height: 400 }],
+      scale: 1,
+      ground: [221, 221, 221],
+    });
+    expect(strip.count, 'the margin strip was read').toBeGreaterThan(1000);
+    expect(strip.meanLuminance, 'the margin strip is grey, not white').toBeLessThan(0.85);
   });
 
   test('criterion 8: two pictures from other sites are counted in one line; a page with none says nothing', async ({
@@ -1339,5 +1363,362 @@ test.describe('a ground painted by a wrapper, not by body (plans/covering-ground
     const plain = await openFx(page, 'light.html', 'ripples');
     await frames(page, 5);
     expect(plain.logs.filter((l) => /image/.test(l))).toEqual([]);
+  });
+});
+
+test.describe('bands of colour are marked with the carriers (plans/ground-map.md, part 2)', () => {
+  const MARK = 'data-htmlgpu-fx';
+  const BANDS = ['hero', 'grey', 'foot'];
+  const CLEAR = 'rgba(0, 0, 0, 0)';
+
+  /** Which ids are marked, each one's computed background, and the page's marks and sheets. */
+  const bandState = (page: Page) =>
+    page.evaluate((mark) => {
+      const ids = ['hero', 'grey', 'foot', 'swapband', 'white'];
+      return {
+        marked: Array.from(document.querySelectorAll(`[${mark}="ground"]`)).map((e) => e.id),
+        backgrounds: Object.fromEntries(
+          ids.map((id) => {
+            const el = document.getElementById(id);
+            return [id, el ? getComputedStyle(el).backgroundColor : null];
+          }),
+        ),
+        html: document.documentElement.getAttribute(mark),
+        sheets: document.adoptedStyleSheets.length,
+        anyMark: document.querySelectorAll(`[${mark}]`).length,
+      };
+    }, MARK);
+  const markOf = (page: Page, id: string) =>
+    page.evaluate(([i, mark]) => document.getElementById(i)?.getAttribute(mark) ?? null, [id, MARK]);
+
+  test('criterion 11: while a masked effect runs the bands are marked and clear; off, every mark, the sheet and the clearing are gone and the page is the plain page', async ({
+    page,
+  }) => {
+    await openFx(page, 'bands.html', 'ripples');
+    await frames(page, 4);
+    const own = (await bandState(page)).backgrounds;
+    await page.evaluate(() => window.fx?.off());
+    await frames(page, 4);
+    const plain = await shot(page);
+
+    await openFx(page, 'bands.html', 'snow');
+    await frames(page, 4);
+    const on = await bandState(page);
+    expect(on.marked.filter((id) => id !== '')).toEqual(expect.arrayContaining(BANDS));
+    expect(on.html).toBe('masked');
+    for (const id of BANDS) expect(on.backgrounds[id], `${id} is cleared while a masked effect runs`).toBe(CLEAR);
+    expect(on.backgrounds.white, 'a plain section is not a band').toBe(own.white);
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => window.fx?.off());
+      await frames(page, 3);
+      await page.evaluate(() => window.fx?.on());
+      await frames(page, 3);
+    }
+    await page.evaluate(() => window.fx?.off());
+    await frames(page, 4);
+    const off = await bandState(page);
+    expect(off).toEqual({ marked: [], backgrounds: own, html: null, sheets: 0, anyMark: 0 });
+    expectRest(await diff(page, plain, await shot(page)));
+  });
+
+  for (const id of ['ripples', 'rain', 'stretch']) {
+    test(`criterion 12: ${id}, which paints no ground of its own, clears no band`, async ({ page }) => {
+      await openFx(page, 'bands.html', 'ripples');
+      const own = (await bandState(page)).backgrounds;
+      await page.evaluate(() => window.fx?.off());
+      await frames(page, 4);
+      const plain = await shot(page);
+      await openFx(page, 'bands.html', id);
+      await frames(page, 5);
+      const state = await bandState(page);
+      expect(state.html).toBe('on');
+      expect(state.backgrounds, 'every band keeps its own background').toEqual(own);
+      if (id !== 'rain') {
+        const shown = await shot(page);
+        await page.evaluate(() => window.fx?.off());
+        await frames(page, 4);
+        expectRest(await diff(page, await shot(page), shown));
+        expectRest(await diff(page, plain, shown));
+      }
+    });
+  }
+
+  test('criterion 13, marking: a band the page adds is marked within two frames', async ({ page }) => {
+    await page.addInitScript(() => {
+      let n = 0;
+      let seen = -1;
+      let marked = -1;
+      const tick = () => {
+        n++;
+        const w = window as unknown as { swapped?: number; __swap: { seen: number; marked: number } };
+        if (w.swapped !== undefined && seen < 0) seen = n;
+        const el = document.getElementById('swapband');
+        if (seen >= 0 && marked < 0 && el?.getAttribute('data-htmlgpu-fx') === 'ground') marked = n;
+        w.__swap = { seen, marked };
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await openFx(page, 'bands.html', 'snow', { query: '&swap' });
+    expect((await bandState(page)).marked).not.toContain('swapband');
+    await page.waitForFunction(() => (window as unknown as { swapped?: number }).swapped !== undefined, undefined, {
+      timeout: 10_000,
+    });
+    await frames(page, 6);
+    const swap = await page.evaluate(() => (window as unknown as { __swap: { seen: number; marked: number } }).__swap);
+    console.log(`bands swap: new band added in frame ${swap.seen}, marked in frame ${swap.marked}`);
+    expect(swap.marked, 'the new band was found marked').toBeGreaterThan(0);
+    expect(swap.marked - swap.seen, 'frames from the addition to its mark').toBeLessThanOrEqual(2);
+    const state = await bandState(page);
+    expect(state.marked).toEqual(expect.arrayContaining([...BANDS, 'swapband']));
+    expect(state.backgrounds.swapband).toBe(CLEAR);
+    // Nothing is measured again once it is marked: the marks stand still.
+    expect((await bandState(page)).marked).toEqual(state.marked);
+    // And off puts the new band's own colour back.
+    await page.evaluate(() => window.fx?.off());
+    await frames(page, 4);
+    const off = await bandState(page);
+    expect(off.anyMark).toBe(0);
+    expect(off.backgrounds.swapband).toBe('rgb(29, 107, 58)');
+  });
+
+  for (const variant of ['gradient', 'inset', 'radius']) {
+    test(`criterion 13: with ?${variant} the hero is a card and is not marked; the grey section still is`, async ({
+      page,
+    }) => {
+      const { errors } = await openFx(page, 'bands.html', 'snow', { query: `&${variant}` });
+      await frames(page, 4);
+      expect(await markOf(page, 'hero')).toBeNull();
+      expect(await markOf(page, 'grey')).toBe('ground');
+      expect(await markOf(page, 'foot')).toBe('ground');
+      // A gradient is an image: its background colour is clear to begin with.
+      if (variant !== 'gradient') expect((await bandState(page)).backgrounds.hero).not.toBe(CLEAR);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+// plans/ground-map.md, part 4: the shaders read the ground at each pixel. On fixtures/bands.html a dark hero (#0f1a24) fills a
+// 1200 px column on a white page, a light grey section (#e4e7ea) holds white cards, a white section follows and a teal footer ends
+// the page. The plain picture is the same page at rest in the canvas (Ripples, nothing pressed). A hero drawn in the page's white
+// ground (the hole) reads as nearly every pixel of it changed and a mean luminance near 1, so each test asks for some change and
+// for the rest to stay as dark as the hero is.
+test.describe('the shaders read the ground at each pixel (plans/ground-map.md, part 4)', () => {
+  test.use({ deviceScaleFactor: 1 });
+  const HERO: [number, number, number] = [15, 26, 36];
+  const GREY: [number, number, number] = [228, 231, 234];
+  const WHITE: [number, number, number] = [255, 255, 255];
+
+  const rectOf = async (page: Page, selector: string): Promise<CssRect> => (await rectsOf(page, selector))[0];
+  async function scrollTo(page: Page, selector: string, at: number): Promise<void> {
+    await page.evaluate(
+      async ([sel, offset]) => {
+        const box = document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]');
+        const el = document.querySelector(sel);
+        if (!box || !el) throw new Error('no page in the canvas');
+        box.scrollTop += el.getBoundingClientRect().top - offset;
+        for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      },
+      [selector, at] as [string, number],
+    );
+  }
+  /** The same page at rest in the canvas, as the plain picture (the first view, or the white section scrolled to). */
+  async function plainPicture(page: Page, whiteSection = false, query = ''): Promise<Buffer> {
+    await openFx(page, 'bands.html', 'ripples', { query });
+    await frames(page, 5);
+    if (whiteSection) await scrollTo(page, '#white', 150);
+    return shot(page);
+  }
+
+  test('criterion 6: snow over the hero draws flakes over its open ground, which stays the hero’s dark', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const plain = await plainPicture(page);
+    const { logs, errors } = await openFx(page, 'bands.html', 'snow');
+    await page.mouse.move(1200, 120);
+    const hero = await rectOf(page, '#hero');
+    let moved = await groundChange(page, plain, await shot(page), { rects: [hero], scale: 1, ground: HERO });
+    for (let i = 0; i < 28 && moved.changed <= 200; i++) {
+      await page.waitForTimeout(500);
+      moved = await groundChange(page, plain, await shot(page), { rects: [hero], scale: 1, ground: HERO });
+    }
+    console.log(
+      `bands snow: ${moved.changed} of ${moved.count} hero ground pixels differ, mean luminance ${moved.meanLuminance.toFixed(4)}`,
+    );
+    expect(moved.changed, 'hero ground pixels that snow changed').toBeGreaterThan(200);
+    expect(
+      moved.changed / moved.count,
+      'the share of the hero’s ground changed: flakes, not a repainted hero',
+    ).toBeLessThan(0.2);
+    expect(moved.meanLuminance, 'the hero’s ground is still dark').toBeLessThan(0.1);
+    expect(logs.filter((l) => !/images? come/.test(l))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('criterion 10: with caustics the hero’s open ground is drawn over, not left as a hole', async ({ page }) => {
+    test.setTimeout(120_000);
+    const plain = await plainPicture(page);
+    await openFx(page, 'bands.html', 'caustics');
+    await page.mouse.move(640, 250);
+    await frames(page, 30);
+    const hero = await rectOf(page, '#hero');
+    const moved = await groundChange(page, plain, await shot(page), { rects: [hero], scale: 1, ground: HERO });
+    console.log(
+      `bands caustics: ${moved.changed} of ${moved.count} hero ground pixels differ, up ${moved.up}, mean luminance ${moved.meanLuminance.toFixed(4)}`,
+    );
+    expect(moved.changed, 'hero ground pixels the effect changed').toBeGreaterThan(1000);
+    expect(moved.up, 'lightened, as a lit effect lightens a dark ground').toBeGreaterThanOrEqual(8);
+    expect(moved.meanLuminance, 'and still dark: not the page’s white').toBeLessThan(0.2);
+  });
+
+  test('criterion 9, Shadows: a card on the grey band casts a shadow below it, none above, as on a light ground', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const plain = await plainPicture(page);
+    await openFx(page, 'bands.html', 'shadows', { query: '&data-depth=16&data-strength=2' });
+    await frames(page, 10);
+    const lit = await shot(page);
+    const card = await rectOf(page, '.card');
+    const below: CssRect = { x: card.x, y: card.y + card.height, width: card.width, height: 14 };
+    const above: CssRect = { x: card.x, y: card.y - 14, width: card.width, height: 12 };
+    const under = await groundChange(page, plain, lit, { rects: [below], scale: 1, ground: GREY });
+    const over = await groundChange(page, plain, lit, { rects: [above], scale: 1, ground: GREY });
+    console.log(
+      `bands shadows: below the card ${under.changed} of ${under.count} changed, down ${under.down}; above ${over.changed}`,
+    );
+    expect(under.down, 'the ground under the card is darkened').toBeLessThanOrEqual(-3);
+    expect(under.up, 'and not lightened').toBeLessThanOrEqual(2);
+    expect(under.changed, 'pixels of it changed').toBeGreaterThan(100);
+    // (A soft shadow's edge can reach a pixel or two above; the brochure's "none above" is held to 5 CSS px of text, not here.)
+    expect(over.changed, 'above the card hardly anything changed').toBeLessThanOrEqual(20);
+    // The grey is not drawn as the page's white: the whole section's open ground stays grey but for the shadows.
+    const grey = await rectOf(page, '#grey');
+    const section = await groundChange(page, plain, lit, { rects: [grey], scale: 1, ground: GREY });
+    expect(section.meanLuminance, 'the grey section keeps its ground').toBeLessThan(0.85);
+    expect(section.changed / section.count, 'only the shadows changed').toBeLessThan(0.2);
+  });
+
+  test('criterion 9, Paper: the grain on the hero is a few levels at most, and the hero is not repainted', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const plain = await plainPicture(page);
+    await openFx(page, 'bands.html', 'paper', { query: '&data-grain=2&data-fibres=2' });
+    await frames(page, 10);
+    const hero = await rectOf(page, '#hero');
+    const moved = await groundChange(page, plain, await shot(page), { rects: [hero], scale: 1, ground: HERO });
+    console.log(
+      `bands paper: hero up ${moved.up}, down ${moved.down}, mean luminance ${moved.meanLuminance.toFixed(4)}`,
+    );
+    expect(Math.max(moved.up, -moved.down), 'the largest change to the hero’s ground, in levels').toBeLessThanOrEqual(
+      8,
+    );
+    expect(Math.max(moved.up, -moved.down), 'the grain is there').toBeGreaterThanOrEqual(1);
+    expect(moved.meanLuminance, 'the hero is not drawn white').toBeLessThan(0.1);
+  });
+
+  test('criterion 9, Dappled shade: sun on the hero, shade on the white page', async ({ page }) => {
+    test.setTimeout(150_000);
+    const plainTop = await plainPicture(page);
+    await scrollTo(page, '#white', 150);
+    const plainWhite = await shot(page);
+    await openFx(page, 'bands.html', 'dapple', { query: '&data-strength=2' });
+    await frames(page, 20);
+    const hero = await rectOf(page, '#hero');
+    const sun = await groundChange(page, plainTop, await shot(page), { rects: [hero], scale: 1, ground: HERO });
+    await scrollTo(page, '#white', 150);
+    await frames(page, 10);
+    const white = await rectOf(page, '#white');
+    const shade = await groundChange(page, plainWhite, await shot(page), {
+      rects: [{ ...white, height: Math.min(white.height, 800 - white.y) }],
+      scale: 1,
+      ground: WHITE,
+    });
+    console.log(`bands dapple: hero up ${sun.up} down ${sun.down}; white down ${shade.down} up ${shade.up}`);
+    expect(sun.up, 'sun lightens the hero').toBeGreaterThanOrEqual(8);
+    expect(sun.down, 'and shades none of it').toBeGreaterThanOrEqual(-2);
+    expect(sun.meanLuminance, 'the hero is not drawn white').toBeLessThan(0.2);
+    expect(shade.down, 'shade darkens the white page').toBeLessThanOrEqual(-8);
+    expect(shade.up, 'and lightens none of it').toBeLessThanOrEqual(2);
+  });
+
+  /** How many half-seconds to wait for flakes to show. */
+  const POLL = 28;
+
+  /** Snow pictures until the grey section's open ground shows enough flakes; at most POLL half-seconds. */
+  async function snowOverGrey(page: Page, plain: Buffer) {
+    const grey = await rectOf(page, '#grey');
+    let moved = await groundChange(page, plain, await shot(page), { rects: [grey], scale: 1, ground: GREY });
+    for (let i = 0; i < POLL && moved.changed <= 200; i++) {
+      await page.waitForTimeout(500);
+      moved = await groundChange(page, plain, await shot(page), { rects: [grey], scale: 1, ground: GREY });
+    }
+    return moved;
+  }
+
+  for (const variant of ['gradient', 'inset', 'radius']) {
+    test(`criterion 13, drawing: with ?${variant} the hero is a card (snow stays off its face) and the grey band takes snow over its grey`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      const plain = await plainPicture(page, false, `&${variant}`);
+      const { logs, errors } = await openFx(page, 'bands.html', 'snow', { query: `&${variant}` });
+      await page.mouse.move(1200, 120);
+      const moved = await snowOverGrey(page, plain);
+      const hero = await rectOf(page, '#hero');
+      const face = { x: hero.x + 40, y: hero.y + 40, width: hero.width - 80, height: hero.height - 80 };
+      const lit = await shot(page);
+      const onFace = await regionDiff(page, plain, lit, [face], 0, 1, 2);
+      console.log(
+        `bands ?${variant} snow: grey ${moved.changed} of ${moved.count} changed, mean luminance ${moved.meanLuminance.toFixed(4)}; hero face ${onFace.differing} differ`,
+      );
+      expect(moved.changed, 'grey ground pixels that snow changed').toBeGreaterThan(200);
+      expect(moved.changed / moved.count, 'flakes, not a repainted band').toBeLessThan(0.2);
+      expect(moved.meanLuminance, 'the grey band is still grey').toBeLessThan(0.85);
+      expect(onFace.differing, 'pixels of the hero card’s face that snow changed').toBeLessThanOrEqual(50);
+      expect(await page.evaluate(() => window.fx?.state().running), 'effects are running').toBe(true);
+      expect(
+        logs.filter((l) => !/images? come/.test(l)),
+        'no [fx] refusal line',
+      ).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('criterion 13, drawing: with ?swap snow is drawn over the new band, which stays its own green', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const SWAP: [number, number, number] = [29, 107, 58];
+    const waitSwap = () =>
+      page.waitForFunction(() => (window as unknown as { swapped?: number }).swapped !== undefined, undefined, {
+        timeout: 10_000,
+      });
+    await openFx(page, 'bands.html', 'ripples', { query: '&swap' });
+    await waitSwap();
+    await scrollTo(page, '#swapband', 100);
+    await frames(page, 5);
+    const plain = await shot(page);
+    await openFx(page, 'bands.html', 'snow', { query: '&swap' });
+    await waitSwap();
+    await frames(page, 6);
+    await scrollTo(page, '#swapband', 100);
+    await page.mouse.move(1200, 120);
+    const band = await rectOf(page, '#swapband');
+    const area = { ...band, height: Math.min(band.height, 800 - band.y) };
+    let moved = await groundChange(page, plain, await shot(page), { rects: [area], scale: 1, ground: SWAP });
+    for (let i = 0; i < POLL && moved.changed <= 200; i++) {
+      await page.waitForTimeout(500);
+      moved = await groundChange(page, plain, await shot(page), { rects: [area], scale: 1, ground: SWAP });
+    }
+    console.log(
+      `bands swap snow: ${moved.changed} of ${moved.count} new-band ground pixels differ, mean luminance ${moved.meanLuminance.toFixed(4)}`,
+    );
+    expect(moved.count, 'the new band’s open ground was read').toBeGreaterThan(10_000);
+    expect(moved.changed, 'new-band ground pixels that snow changed').toBeGreaterThan(200);
+    expect(moved.changed / moved.count, 'flakes, not a repainted band').toBeLessThan(0.2);
+    expect(moved.meanLuminance, 'the band is still green, not the page’s white').toBeLessThan(0.25);
   });
 });

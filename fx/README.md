@@ -11,7 +11,7 @@ That is all a page needs. The effect starts when the page has loaded.
 
 The files are `fx-ripples.js`, `fx-godrays.js`, `fx-cobwebs.js`, `fx-snow.js`, `fx-smoke.js`, `fx-water.js`,
 `fx-neon.js`, `fx-caustics.js`, `fx-rain.js`, `fx-dissolve.js`, `fx-ink.js`, `fx-garden.js`, `fx-shadows.js`,
-`fx-paper.js`, `fx-dapple.js` and `fx-stretch.js`. Each is 18 to 27 kB gzipped, and needs no other file.
+`fx-paper.js`, `fx-dapple.js` and `fx-stretch.js`. Each is 22 to 30 kB gzipped, and needs no other file.
 
 ## Where it runs
 
@@ -86,10 +86,20 @@ The script reads your page's background colour from what covers most of the page
 Water) brighten it. On a light page they shade it instead, and the effects use darker colours that show against it.
 Ink bleed uses the colours of your own page: the ink is the colour of the text or box it runs out of.
 
+**Bands of colour.** A page is often built from blocks of colour: a dark hero, a grey section, a coloured footer. The
+script takes each of these as ground in its own colour, so an effect falls over them all and lights each the way its
+own colour needs: a dark band is lit, and a light one shaded. A block counts as a band when it is a plain colour (no
+image, gradient, rounded corners, shadow or border at its sides), fills the width of the column it sits in, and is
+either at least a third of the window's height or sits right against the block above or below it. Anything else with a
+background of its own, such as a card, is something the effect meets: snow rests on it and smoke goes round it.
+
+Where the script guesses wrong, say so on the element: `data-fx-ground` makes a plain block a band, and `data-fx-solid`
+makes it something the effect meets. `data-fx-ignore` leaves an element and what is inside it out altogether.
+
 The background must be a plain colour. Over a gradient or an image, only Ripples, Rain and Scroll stretch run; the others do not start,
 and the console says why.
 
-If a coloured wrapper holds a paler one that covers most of the page (a grey margin round a white sheet), the effect draws the margin in the sheet's colour while it is on. Set `data-fx-root` to the sheet to keep the margin as it is.
+A coloured wrapper round a paler sheet (a grey margin round a white page) is drawn as two bands, each in its own colour.
 
 To use your own colours, set any of these on the element that is drawn (`body`, or your `data-fx-root`):
 
@@ -139,8 +149,9 @@ the effect off puts them all back:
 - **Images from other sites** are not drawn while the effect is on: the browser leaves them out of the canvas, unless the
   other site allows it (CORS) and the image has a `crossorigin` attribute. The console says how many there are. Images
   served from your own site are drawn as usual.
-- **Shadows** casts from anything your page paints a background on: cards, buttons, fields, and a coloured band such as
-  a header. An element with a `box-shadow` of its own gets a second shadow; leave Shadows off on such a page, or take the
+- **Shadows** casts from cards, buttons and fields, not from text or from bands of colour, which are ground. An element with a `box-shadow` of its own gets a second shadow; leave Shadows off on such a page, or take the
   page's own shadows away.
+- **A band whose colour your script changes** while the effect is on keeps the colour it had when it was first drawn,
+  until the effect is turned off and on again.
 
 Only one effect runs on a page. A second effect's script does nothing and says so in the console.

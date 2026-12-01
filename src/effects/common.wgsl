@@ -25,11 +25,16 @@ struct U {
   webA: array<vec4f, 16>,     // x, y of the corner (page, CSS pixels), the radius drawn out to, a seed
   webB: array<vec4f, 16>,     // the quarter it fans into as signs, how much is drawn 0..1, how far it has sagged 0..1
   boxKinds: array<vec4f, 16>, // what each box is (BOX_KINDS in src/effects/boxes.ts), four to a vec4f
+  tint_light: vec4f,  // the effect's first colour on a light ground (a shader picks a set by mode_at, at each pixel)
+  tint2_light: vec4f, // the second
   params: array<vec4f, 2>,    // the drawn effect's settings (src/effects/settings.ts says which slot each is), x y z w of each
 };
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
 @group(0) @binding(2) var<uniform> u: U;
+// The ground's colour at each pixel (ground-map.wgsl draws it on each upload: the base ground, then each band over it).
+// Read by `textureLoad` at the pixel, exactly. Nothing reads it yet (plans/ground-map.md, part 4).
+@group(0) @binding(3) var ground_tex: texture_2d<f32>;
 // The blurred mask (halo.wgsl), made once each upload. Group 1, so the passes that make it do not bind it.
 @group(1) @binding(0) var halo: texture_2d<f32>;
 // The same, from text on the ground alone, leaving out the pale slabs (halo.wgsl's fs_seed_text): what the near-content cap
@@ -56,22 +61,52 @@ const SOLID_ALPHA_HIGH = 0.9;
 // How far from solid pixels the halo reaches, CSS pixels.
 const HALO_CSS = 6.0;
 
-// 1 where the pixel is content, 0 where it is ground, and between across an edge. Reads the texture's alpha, which a
-// masked page leaves at 0 where nothing was painted, and its colour against the ground's. Chrome 158 gives the
+// The ground at a pixel of the canvas (plans/ground-map.md): the base ground, or the colour of the innermost band over
+// it, read exactly. A pixel off the texture takes the nearest one's.
+fn ground_at(p: vec2i) -> vec3f {
+  let last = vec2i(textureDimensions(ground_tex)) - vec2i(1);
+  return textureLoad(ground_tex, clamp(p, vec2i(0), last), 0).rgb;
+}
+
+// Whether a ground is light: relative luminance above this. Equal to LIGHT_GROUND_LUMINANCE in src/effects/ground-mode.ts,
+// and the weights and the curve below are that file's: test/fx-ground-mode.test.ts reads them from here.
+const LIGHT_GROUND_LUMINANCE = 0.4;
+
+fn srgb_to_linear(v: f32) -> f32 {
+  return select(pow((v + 0.055) / 1.055, 2.4), v / 12.92, v <= 0.04045);
+}
+
+// 0 where a ground is dark, 1 where it is light.
+fn mode_at(g: vec3f) -> f32 {
+  let lum = 0.2126 * srgb_to_linear(g.r) + 0.7152 * srgb_to_linear(g.g) + 0.0722 * srgb_to_linear(g.b);
+  return select(0.0, 1.0, lum > LIGHT_GROUND_LUMINANCE);
+}
+
+// The effect's first and second colours at a pixel: the set for the ground there (u.tint and u.tint2 on a dark one,
+// the light pair on a light one).
+fn tint_at(p: vec2i) -> vec3f {
+  return select(u.tint.rgb, u.tint_light.rgb, mode_at(ground_at(p)) > 0.5);
+}
+fn tint2_at(p: vec2i) -> vec3f {
+  return select(u.tint2.rgb, u.tint2_light.rgb, mode_at(ground_at(p)) > 0.5);
+}
+
+// 1 where the pixel `p` is content, 0 where it is ground, and between across an edge. Reads the texture's alpha, which a
+// masked page leaves at 0 where nothing was painted, and its colour against the ground's at that pixel. Chrome 158 gives the
 // texture with straight (not premultiplied) alpha: measured, an edge pixel drawn as rgb + ground * (1 - a) was
 // up to 241 levels off the plain page, and as mix(ground, rgb, a) it is within 1.
-fn solid_mask(c: vec4f) -> f32 {
-  let far = distance(c.rgb, u.ground.rgb);
+fn solid_mask(c: vec4f, p: vec2i) -> f32 {
+  let far = distance(c.rgb, ground_at(p));
   return smoothstep(SOLID_ALPHA_LOW, SOLID_ALPHA_HIGH, c.a) * smoothstep(SOLID_FAR_LOW, SOLID_FAR_HIGH, far);
 }
 
-// A light of colour `tint`, at strength `k` (0..1), laid on `base`. On a dark ground it is added: a warm light is a warm
-// glow. On a light ground there is nothing to add to, so the light takes away what the tint does not hold: `1 - tint` times
-// `k` from each channel, and a warm light is a warm shade. The caps (near_content, near_slab) are applied to `k` before
+// A light of colour `tint`, at strength `k` (0..1), laid on `base`, at pixel `p`. On a dark ground it is added: a warm light
+// is a warm glow. On a light ground there is nothing to add to, so the light takes away what the tint does not hold: `1 - tint`
+// times `k` from each channel, and a warm light is a warm shade. The caps (near_content, near_slab) are applied to `k` before
 // this, so they bound the change in either direction. Smoke and Water mix toward their colour instead, which shades a light
 // ground by itself when the colour is darker than it, and do not use this.
-fn lay(base: vec3f, tint: vec3f, k: f32) -> vec3f {
-  if (u.ground_mode > 0.5) { return max(base - (vec3f(1.0) - tint) * k, vec3f(0.0)); }
+fn lay(base: vec3f, tint: vec3f, k: f32, p: vec2i) -> vec3f {
+  if (mode_at(ground_at(p)) > 0.5) { return max(base - (vec3f(1.0) - tint) * k, vec3f(0.0)); }
   return min(base + tint * k, vec3f(1.0));
 }
 
@@ -81,9 +116,9 @@ fn over(c: vec4f, base: vec3f) -> vec4f {
   return vec4f(mix(base, c.rgb, c.a), 1.0);
 }
 
-// The page over the plain ground.
-fn over_ground(c: vec4f) -> vec4f {
-  return over(c, u.ground.rgb);
+// The page over the plain ground at pixel `p`.
+fn over_ground(c: vec4f, p: vec2i) -> vec4f {
+  return over(c, ground_at(p));
 }
 
 // A hash of a place and a step number, in 0..1: all chance in an effect comes from here, so a stepped test gets the

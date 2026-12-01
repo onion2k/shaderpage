@@ -54,21 +54,22 @@ const BLACK: Colour = { r: 0, g: 0, b: 0, a: 1 };
 
 /**
  * `custom` is each `--fx-<name>` the page set, by name, as text; an empty value is not set. `text` is the root's
- * computed `color`, or null where it could not be read (white on a dark ground, black on a light one). `mode` picks the
- * set of defaults. `invalid` is the names whose value was set and could not be read.
+ * computed `color`, or null where it could not be read (white on a dark ground, black on a light one). Both sets of
+ * defaults are made, since the ground is read at each pixel (plans/ground-map.md): the dark set is `tint` and `tint2`,
+ * the light set `tintLight` and `tint2Light`; a `--fx-<name>` sets both to the one colour (decision 5). `invalid` is the
+ * names whose value was set and could not be read, each once.
  */
 export function decideTints(
   custom: Readonly<Partial<Record<string, string>>>,
   text: Colour | null,
-  mode: GroundMode = 0,
 ): { tints: Tints; invalid: string[] } {
   const invalid: string[] = [];
-  const pick = (name: string): Colour => {
+  const pick = (name: string, mode: GroundMode): Colour => {
     const set = custom[name]?.trim();
     if (set) {
       const parsed = parseColour(set);
       if (parsed) return parsed;
-      invalid.push(name);
+      if (mode === 0) invalid.push(name);
     }
     if (name === 'text') return text ?? (mode === 1 ? BLACK : WHITE);
     const fallback = parseColour((mode === 1 ? LIGHT_TINTS : DEFAULT_TINTS)[name]);
@@ -77,7 +78,12 @@ export function decideTints(
   };
   const tints: Tints = {};
   for (const [id, names] of Object.entries(TINTS)) {
-    tints[id as keyof Tints] = { tint: pick(names.tint), tint2: names.tint2 ? pick(names.tint2) : undefined };
+    tints[id as keyof Tints] = {
+      tint: pick(names.tint, 0),
+      tint2: names.tint2 ? pick(names.tint2, 0) : undefined,
+      tintLight: pick(names.tint, 1),
+      tint2Light: names.tint2 ? pick(names.tint2, 1) : undefined,
+    };
   }
   return { tints, invalid };
 }
@@ -88,11 +94,11 @@ export function badTintLine(name: string, value: string): string {
 }
 
 /** Reads the root's `--fx-*` properties and its text colour, and warns once of each value that is not a colour. */
-export function readTints(root: HTMLElement, mode: GroundMode = 0): Tints {
+export function readTints(root: HTMLElement): Tints {
   const style = getComputedStyle(root);
   const custom: Record<string, string> = {};
   for (const name of TINT_NAMES) custom[name] = style.getPropertyValue(`--fx-${name}`);
-  const { tints, invalid } = decideTints(custom, parseColour(style.color), mode);
+  const { tints, invalid } = decideTints(custom, parseColour(style.color));
   for (const name of invalid) {
     console.warn(badTintLine(name, custom[name]));
   }

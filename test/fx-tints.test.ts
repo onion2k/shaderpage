@@ -107,29 +107,39 @@ describe('the two sets of default tints (plans/drop-in.md, part 3)', () => {
   it('would catch a tint too pale for its ground', () => {
     expect(contrast(parseHex('#ffc27a'), parseHex('#ffffff'))).toBeLessThan(3);
   });
-  it('ground mode 0 picks the dark set and 1 the light one', () => {
-    const dark = decideTints({}, WHITE, 0).tints;
-    const pale = decideTints({}, WHITE, 1).tints;
-    expect(dark.godrays?.tint).toEqual(parseColour(DEFAULT_TINTS.light));
-    expect(pale.godrays?.tint).toEqual(parseColour(LIGHT_TINTS.light));
-    expect(pale.neon?.tint2).toEqual(parseColour(LIGHT_TINTS['neon-cool']));
-    expect(pale.snow?.tint2).toEqual(parseColour(LIGHT_TINTS['snow-glint']));
-    expect(pale.smoke?.tint2).toEqual(parseColour(LIGHT_TINTS.smoke));
+  it('hands both sets at once: the dark as tint and tint2, the light as tintLight and tint2Light', () => {
+    const { tints } = decideTints({}, WHITE);
+    expect(tints.godrays?.tint).toEqual(parseColour(DEFAULT_TINTS.light));
+    expect(tints.godrays?.tintLight).toEqual(parseColour(LIGHT_TINTS.light));
+    expect(tints.neon?.tint2).toEqual(parseColour(DEFAULT_TINTS['neon-cool']));
+    expect(tints.neon?.tint2Light).toEqual(parseColour(LIGHT_TINTS['neon-cool']));
+    expect(tints.snow?.tint2Light).toEqual(parseColour(LIGHT_TINTS['snow-glint']));
+    expect(tints.smoke?.tint2Light).toEqual(parseColour(LIGHT_TINTS.smoke));
+    expect(tints.godrays?.tint2Light).toBeUndefined();
   });
-  it('a --fx-<name> override wins over either set', () => {
-    for (const mode of [0, 1] as const) {
-      const { tints } = decideTints({ light: '#112233' }, WHITE, mode);
-      expect(tints.godrays?.tint, `mode ${mode}`).toEqual(parseColour('#112233'));
-    }
+  it('a --fx-<name> override sets both sets to the one colour (plans/ground-map.md, decision 5)', () => {
+    const { tints } = decideTints({ light: '#112233', 'neon-cool': '#00ff00' }, WHITE);
+    expect(tints.godrays?.tint).toEqual(parseColour('#112233'));
+    expect(tints.godrays?.tintLight).toEqual(parseColour('#112233'));
+    expect(tints.neon?.tint2).toEqual(parseColour('#00ff00'));
+    expect(tints.neon?.tint2Light).toEqual(parseColour('#00ff00'));
   });
-  it('a value that cannot be read falls back to the set the mode picks', () => {
-    const { tints, invalid } = decideTints({ web: 'banana' }, WHITE, 1);
+  it('a value that cannot be read falls back to each set’s own default, and is named once', () => {
+    const { tints, invalid } = decideTints({ web: 'banana' }, WHITE);
     expect(invalid).toEqual(['web']);
-    expect(tints.cobwebs?.tint).toEqual(parseColour(LIGHT_TINTS.web));
+    expect(tints.cobwebs?.tint).toEqual(parseColour(DEFAULT_TINTS.web));
+    expect(tints.cobwebs?.tintLight).toEqual(parseColour(LIGHT_TINTS.web));
   });
   it('rain with no readable text colour is white on a dark ground and black on a light one', () => {
-    expect(decideTints({}, null, 0).tints.rain?.tint).toEqual(WHITE);
-    expect(decideTints({}, null, 1).tints.rain?.tint).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+    const rain = decideTints({}, null).tints.rain;
+    expect(rain?.tint).toEqual(WHITE);
+    expect(rain?.tintLight).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+  });
+  it('rain is the root’s text colour on both grounds where it can be read', () => {
+    const text = { r: 0.1, g: 0.2, b: 0.3, a: 1 };
+    const rain = decideTints({}, text).tints.rain;
+    expect(rain?.tint).toEqual(text);
+    expect(rain?.tintLight).toEqual(text);
   });
 });
 

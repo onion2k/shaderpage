@@ -24,7 +24,7 @@ fn inside_slab(css: vec2f) -> bool {
 
 // The field of every solid pixel: what light is blocked by, so that a card casts a shadow.
 @fragment fn fs_seed(v: V) -> @location(0) vec4f {
-  let solid = solid_mask(textureSampleLevel(tex, smp, v.uv, 0.0)) >= 0.5;
+  let solid = solid_mask(textureSampleLevel(tex, smp, v.uv, 0.0), vec2i(v.uv * u.res)) >= 0.5;
   return vec4f(select(vec2f(-1.0), floor(v.pos.xy), solid), 0.0, 1.0);
 }
 
@@ -32,7 +32,7 @@ fn inside_slab(css: vec2f) -> bool {
 // the view (the field is at half the canvas's size), says whether it is inside a slab.
 @fragment fn fs_seed_text(v: V) -> @location(0) vec4f {
   let css = (floor(v.pos.xy) + vec2f(0.5)) * 2.0 / u.scale;
-  let solid = solid_mask(textureSampleLevel(tex, smp, v.uv, 0.0)) >= 0.5 && !inside_slab(css);
+  let solid = solid_mask(textureSampleLevel(tex, smp, v.uv, 0.0), vec2i(v.uv * u.res)) >= 0.5 && !inside_slab(css);
   return vec4f(select(vec2f(-1.0), floor(v.pos.xy), solid), 0.0, 1.0);
 }
 

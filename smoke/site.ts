@@ -465,6 +465,7 @@ export function capReport(
     }
     let checked = 0;
     let over = 0;
+    const where: [number, number][] = [];
     let worst = floor ? 1 : 0;
     for (const rect of rects) {
       const x0 = Math.max(0, Math.round(rect.x * scale));
@@ -482,12 +483,69 @@ export function capReport(
           if (!isGround || !near[k]) continue;
           checked++;
           const l = lum(q.data, i);
-          if (floor ? l < cap : l > cap) over++;
+          if (floor ? l < cap : l > cap) {
+            over++;
+            if (where.length < 3) where.push([x / scale, y / scale]);
+          }
           worst = floor ? Math.min(worst, l) : Math.max(worst, l);
         }
       }
     }
-    return { checked, over, worst };
+    return { checked, over, worst, where };
+  });
+}
+
+/**
+ * What a lit picture did to the ground the plain picture draws inside each rectangle (plans/ground-map.md): of the pixels the
+ * plain picture draws as `ground` (within 1 level), how many there are, how many the lit picture changes by more than 2
+ * levels, the largest change up and down (in levels, by the channel that moved most, signed), and the lit picture's mean
+ * luminance over them. A region painted the wrong ground reads as nearly every pixel changed and a mean luminance far from
+ * the plain ground's.
+ */
+export function groundChange(
+  page: Page,
+  plain: Buffer,
+  lit: Buffer,
+  args: { rects: CssRect[]; scale: number; ground: [number, number, number] },
+) {
+  return overPixels(page, [plain, lit], args, ([p, q], { rects, scale, ground }) => {
+    const lin = (c: number) => {
+      const v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    let count = 0;
+    let changed = 0;
+    let up = 0;
+    let down = 0;
+    let lum = 0;
+    for (const r of rects) {
+      const x0 = Math.max(0, Math.round(r.x * scale));
+      const x1 = Math.min(p.width, Math.round((r.x + r.width) * scale));
+      const y0 = Math.max(0, Math.round(r.y * scale));
+      const y1 = Math.min(p.height, Math.round((r.y + r.height) * scale));
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * p.width + x) * 4;
+          if (
+            Math.abs(p.data[i] - ground[0]) > 1 ||
+            Math.abs(p.data[i + 1] - ground[1]) > 1 ||
+            Math.abs(p.data[i + 2] - ground[2]) > 1
+          )
+            continue;
+          count++;
+          let best = 0;
+          for (let c = 0; c < 3; c++) {
+            const d = q.data[i + c] - p.data[i + c];
+            if (Math.abs(d) > Math.abs(best)) best = d;
+          }
+          if (Math.abs(best) > 2) changed++;
+          up = Math.max(up, best);
+          down = Math.min(down, best);
+          lum += 0.2126 * lin(q.data[i]) + 0.7152 * lin(q.data[i + 1]) + 0.0722 * lin(q.data[i + 2]);
+        }
+      }
+    }
+    return { count, changed, up, down, meanLuminance: count === 0 ? 0 : lum / count };
   });
 }
 

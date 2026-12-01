@@ -178,7 +178,7 @@ describe('the light an effect lays on the ground stays readable near content (cr
   it('is not applied by Godrays, whose shadows come from the page itself and not from the blurred outline', () => {
     const wgsl = read('src/effects/godrays.wgsl');
     // Only on a light ground (Chris, 2026-11-28): there its shade is held near content, and on a dark one nothing is.
-    expect(wgsl).toMatch(/if \(u\.ground_mode > 0\.5\) \{\s*k = near_content\(/);
+    expect(wgsl).toMatch(/if \(mode > 0\.5\) \{\s*k = near_content\(/);
     expect(wgsl).not.toMatch(/occupancy\(/);
     expect(wgsl).toMatch(/letter\(textureSampleLevel\(halo,/);
     expect(wgsl).toMatch(/fn letter\(d: f32\) -> f32 \{\s*return 1\.0 - smoothstep\(0\.0, 1\.0, d\);/);
@@ -282,7 +282,7 @@ describe('a brightness setting at its highest is still held by the caps (plans/e
     [
       'godrays',
       'content',
-      /var k = LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x[^;]*;\s*if \(u\.ground_mode > 0\.5\) \{\s*k = near_content\(k, LIGHT_NEAR_MAX/,
+      /var k = LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x[^;]*;\s*if \(mode > 0\.5\) \{\s*k = near_content\(k, LIGHT_NEAR_MAX/,
     ],
     ['godrays', 'slab', /near_slab\(\s*k,\s*SLAB_NEAR_MAX/],
     ['neon', 'content', /near_content\(\s*LIGHT_FAR_MAX\s*\*\s*u\.params\[0\]\.x/],
@@ -409,7 +409,7 @@ describe('on a light ground the lit effects shade it, and the same caps hold the
   it('common.wgsl: `lay` adds on a dark ground and takes (1 - tint) times the light from a light one', () => {
     const wgsl = read('src/effects/common.wgsl');
     expect(wgsl).toMatch(/fn lay\(/);
-    expect(wgsl).toMatch(/u\.ground_mode/);
+    expect(wgsl).toMatch(/mode_at\(ground_at\(p\)\)/);
     expect(wgsl).toMatch(/max\(base - \(vec3f\(1\.0\) - tint\) \* k, vec3f\(0\.0\)\)/);
   });
 });

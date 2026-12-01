@@ -5,7 +5,18 @@ import type { EffectId } from './catalog';
 import type { Colour } from './colour';
 
 /** Each effect's own colours, as read from the page. */
-export type Tints = Partial<Record<EffectId, { tint: Colour; tint2?: Colour }>>;
+export type Tints = Partial<
+  Record<
+    EffectId,
+    {
+      /** The colours on a dark ground (the first set), and the same on a light one: a shader picks by the ground at each pixel. */
+      tint: Colour;
+      tint2?: Colour;
+      tintLight: Colour;
+      tint2Light?: Colour;
+    }
+  >
+>;
 
 export interface TintTokens {
   /** The token (without its `--`) for the shader's `tint`. */

@@ -31,6 +31,9 @@ fn net(uv: vec2f, time: f32) -> f32 {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let px = v.uv * u.res;
   let uv = px / (u.scale * u.params[0].y);
@@ -43,6 +46,6 @@ fn net(uv: vec2f, time: f32) -> f32 {
   let d = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
   var k = near_content(LIGHT_FAR_MAX * u.params[0].x * n, LIGHT_NEAR_MAX, d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
-  let lit = lay(u.ground.rgb, u.tint.rgb, k);
+  let lit = lay(gnd, tint_at(ip), k, ip);
   return over(c, lit);
 }

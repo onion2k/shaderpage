@@ -41,7 +41,10 @@ export const WEB_B = WEB_A + MAX_WEBS * WEB_FLOATS;
 /** The kind of each box (boxes.ts's BOX_KINDS), one float each, so four to a vec4f. */
 export const BOX_KINDS = WEB_B + MAX_WEBS * WEB_FLOATS;
 /** The drawn effect's settings, two vec4f (settings.ts's PARAM_FLOATS floats, each in the slot its setting names). */
-export const PARAMS = BOX_KINDS + MAX_BOXES;
+/** The tints on a light ground (plans/ground-map.md): the effect's first and second colours, vec4f each. */
+export const TINT_LIGHT = BOX_KINDS + MAX_BOXES;
+export const TINT2_LIGHT = TINT_LIGHT + 4;
+export const PARAMS = TINT2_LIGHT + 4;
 export const UNIFORM_FLOATS = PARAMS + 8;
 
 /** A neon tube as the shader is given it: where it runs (page coordinates, CSS pixels) and how lit it is. */
@@ -91,6 +94,9 @@ export interface UniformValues {
   tint?: Colour;
   /** The effect's second token colour. */
   tint2?: Colour;
+  /** The same two on a light ground. */
+  tintLight?: Colour;
+  tint2Light?: Colour;
   /** The blocks' rectangles, in page coordinates. */
   boxes?: readonly (BoxValue | (Pick<BoxValue, 'x' | 'y' | 'width' | 'height'> & { kind?: number }))[];
   tubes?: readonly TubeValue[];
@@ -154,6 +160,8 @@ export function packUniforms(target: Float32Array, values: UniformValues): void 
   target[COUNTS] = webs.length;
   target[COUNTS + 1] = tubes.length;
   colour(target, TINT2, values.tint2 ?? { r: 0, g: 0, b: 0, a: 0 });
+  colour(target, TINT_LIGHT, values.tintLight ?? { r: 0, g: 0, b: 0, a: 0 });
+  colour(target, TINT2_LIGHT, values.tint2Light ?? { r: 0, g: 0, b: 0, a: 0 });
   tubes.forEach((t, i) => {
     const at = TUBES + i * TUBE_FLOATS;
     target[at] = t.x1;

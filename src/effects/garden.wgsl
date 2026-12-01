@@ -55,7 +55,7 @@ fn noise(p: vec2f) -> f32 {
 fn solid_at(view_css: vec2f) -> bool {
   let uv = view_css * u.scale / u.res;
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return false; }
-  return solid_mask(textureSampleLevel(tex, smp, uv, 0.0)) > 0.5;
+  return solid_mask(textureSampleLevel(tex, smp, uv, 0.0), vec2i(uv * u.res)) > 0.5;
 }
 
 // CSS pixels from a point to the segment a..b.
@@ -68,6 +68,9 @@ fn to_segment(p: vec2f, a: vec2f, b: vec2f) -> f32 {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
   let page = css + u.page;
@@ -140,12 +143,12 @@ fn to_segment(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   let ws = STEM_MAX * ks;
   let wp = PETAL_MAX * kp * select(petal_shade, 1.0, petal_shade == 0.0);
   let strength = 1.0 - (1.0 - wm) * (1.0 - ws) * (1.0 - wp);
-  if (strength <= 0.0) { return over(c, u.ground.rgb); }
-  let petal = select(u.tint2.rgb, u.tint.rgb, petal_shade == 0.0);
-  let colour = (u.tint.rgb * (wm + ws) + petal * wp) / max(wm + ws + wp, 1e-4);
+  if (strength <= 0.0) { return over(c, gnd); }
+  let petal = select(tint2_at(ip), tint_at(ip), petal_shade == 0.0);
+  let colour = (tint_at(ip) * (wm + ws) + petal * wp) / max(wm + ws + wp, 1e-4);
 
   let d = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
   var k = near_content(strength, LIGHT_NEAR_MAX, d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(css));
-  return over(c, mix(u.ground.rgb, colour, k));
+  return over(c, mix(gnd, colour, k));
 }

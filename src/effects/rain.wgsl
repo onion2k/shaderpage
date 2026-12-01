@@ -95,8 +95,11 @@ fn add_drop(pc: vec2f, cell: vec2f, cycle: f32, t: f32, bend: ptr<function, Bend
   if (len > u.params[0].z) { bend.shift *= u.params[0].z / len; }
 
   let c = textureSampleLevel(tex, smp, (px + bend.shift * u.scale) / u.res, 0.0);
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
   // The glint and the wet streak are the page's text colour (the effect's tint) laid over what shows; the rim darkens it.
-  var rgb = mix(c.rgb, u.tint.rgb, bend.glint * 0.95 + bend.wet * 0.14);
+  var rgb = mix(c.rgb, tint_at(ip), bend.glint * 0.95 + bend.wet * 0.14);
   rgb *= 1.0 - 0.18 * bend.rim;
   return vec4f(rgb, 1.0);
 }

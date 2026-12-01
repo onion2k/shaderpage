@@ -37,14 +37,17 @@ fn away(page: vec2f) -> bool {
 
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
   let css = v.uv * u.res / u.scale;
   var shown: vec4f;
   if (away(css + u.page)) {
-    shown = vec4f(u.ground.rgb, 1.0);
+    shown = vec4f(gnd, 1.0);
   } else if (c.a >= 0.999) {
     shown = vec4f(c.rgb, 1.0);
   } else {
-    shown = over(c, u.ground.rgb);
+    shown = over(c, gnd);
   }
   let grain = textureLoad(layer, vec2i(v.pos.xy), 0);
   return vec4f(mix(shown.rgb, grain.rgb, grain.a), 1.0);
