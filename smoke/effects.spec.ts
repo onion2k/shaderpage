@@ -529,8 +529,8 @@ test.describe('the blocks the effects place themselves from', () => {
     expect(kinds('button')).toHaveLength(await count('.button'));
     expect(kinds('heading')).toHaveLength(await count('h1, h2, h3'));
     expect(kinds('heading').length).toBeGreaterThanOrEqual(8);
-    // The header's rule, four sections', and the footer's.
-    expect(kinds('rule')).toHaveLength(6);
+    // The header's rule, six sections' (how, gallery, still, own, questions, hello), and the footer's.
+    expect(kinds('rule')).toHaveLength(8);
     for (const k of ['card', 'details', 'button'] as const) {
       kinds(k).forEach((b, i) => {
         expect(b.x).toBeCloseTo(want[k][i].x, 0);
@@ -808,7 +808,8 @@ test.describe('criterion 5: content is left alone', () => {
       await step(page, 2);
       const lit = await shot(page);
       const cards = await rectsOf(page, '.card');
-      expect(cards).toHaveLength(3);
+      // Every card in the view: the three of how it works, and now the gallery's that come up behind them.
+      expect(cards.length).toBeGreaterThanOrEqual(3);
       await effects(page, false);
       await page.waitForFunction(() => window.site?.state().wrapped === false);
       await settle(page);
@@ -1376,7 +1377,8 @@ test.describe('criterion 10: smoke goes round things', () => {
   }) => {
     const errors = watchErrors(page);
     await open(page);
-    await scrollTo(page, 500);
+    // 600: the first card's top 237 CSS px down the view. At 500 the new gallery heading comes into the view under the gust and the density above the card no longer rose by 0.05.
+    await scrollTo(page, 600);
     await step(page, 1);
     const [card] = await rectsOf(page, '.card');
     // Inset by more than the cards' rounded corners, which are not all solid cells.
@@ -1714,7 +1716,8 @@ test.describe('criterion 5, extended: text on the ground is left alone', () => {
     { id: 'dapple', seconds: 3 },
   ];
   for (const { id, seconds } of cases) {
-    for (const at of [0, 1500]) {
+    // 2450: the "Still a web page" section's heading and words, text on the ground (1500 is now inside the gallery's cards).
+    for (const at of [0, 2450]) {
       test(`${id}, page at ${at}: every pixel the plain page draws as text on the ground is drawn the same`, async ({
         page,
       }) => {

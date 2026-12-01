@@ -101,6 +101,9 @@ fn web(pp: vec2f, i: i32) -> f32 {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let px = v.uv * u.res;
   let pp = px / u.scale + u.page;
@@ -109,6 +112,6 @@ fn web(pp: vec2f, i: i32) -> f32 {
   for (var i = 0; i < n; i++) {
     cover = max(cover, web(pp, i));
   }
-  let base = mix(u.ground.rgb, u.tint.rgb, cover * u.params[0].x);
+  let base = mix(gnd, tint_at(ip), cover * u.params[0].x);
   return over(c, base);
 }

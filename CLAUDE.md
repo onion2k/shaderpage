@@ -3,9 +3,9 @@
 A demo site: an ordinary brochure page drawn through a WebGPU shader, using the browser's HTML-in-Canvas
 feature, so that effects can be laid over a page that stays a working web page. The plans are
 `plans/shader-brochure.md` (the page, the canvas, the ripple) and `plans/shader-effects.md` (the effect menu and eight
-more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect) and `plans/dissolve-ink-garden.md` (three more effects: Dissolve, Ink bleed, Garden) and `plans/quiet-effects.md` (three quiet ones: Shadows, Paper, Dappled shade) and `plans/deep-link.md` (the effect and its settings in the address) and `plans/scroll-stretch.md` (the scroll's bend out of Ripples into Scroll stretch); they say what was built and why.
+more effects) and `plans/effect-settings.md` (each effect's settings in the menu) and `plans/drop-in.md` (one script file per effect) and `plans/dissolve-ink-garden.md` (three more effects: Dissolve, Ink bleed, Garden) and `plans/quiet-effects.md` (three quiet ones: Shadows, Paper, Dappled shade) and `plans/deep-link.md` (the effect and its settings in the address) and `plans/scroll-stretch.md` (the scroll's bend out of Ripples into Scroll stretch) and `plans/covering-ground.md` (a host page's ground read from what covers it) and `plans/ground-map.md` (a ground colour for each band of the page, not one for the whole page); they say what was built and why.
 
-Updated on 2026-11-30 after the pass of `plans/scroll-stretch.md` (the scroll's bend taken out of Ripples into Scroll stretch; sixteen effects). Where a thing does not exist, this file says so: read it as "not yet", not as
+Updated on 2026-12-01 after the pass of `plans/ground-map.md` (bands of colour as ground, each in its own colour, read by every shader at its pixel) and the longer brochure (`plans/longer-brochure-words.md`). Where a thing does not exist, this file says so: read it as "not yet", not as
 "not wanted". The guardrails kit is not installed; the
 rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held to, and
 `~/.claude/rules/websites.md` is read when the site's files are (WCAG 2.2 AAA less 3.1.3 to 3.1.6).
@@ -33,8 +33,8 @@ rules in `~/projects/guardrails/GUARDRAILS.md` are the standard the work is held
 ## Layout
 
 - `index.html`: the whole page as plain HTML, whole with no script. Header (skip link, site name, section nav,
-  the effects control `#effects` and its note `#effects-note`, both `hidden` until the script has decided), `main` (hero, `#how`, `#still`, `#questions`, `#hello`),
-  footer (docs link, Sources), all inside `<div id="site">`, the node that moves into the canvas. The words are `plans/shader-brochure-words.md`; `[n]` links go to `#source-n`.
+  the effects control `#effects` and its note `#effects-note`, both `hidden` until the script has decided), `main` (hero, `#how`, `#gallery` (sixteen cards, one an effect), `#still`, `#own` (the drop-in), `#questions`, `#hello`; the nav names four of them),
+  footer (docs link, Sources), all inside `<div id="site">`, the node that moves into the canvas. The words are `plans/shader-brochure-words.md` and, for `#gallery` and `#own`, `plans/longer-brochure-words.md` (Claude's draft, 2026-12-01, for Chris to edit); `[n]` links go to `#source-n`.
 - `src/styles/tokens.css`: every colour, the font stack, the sizes, said once. `src/styles/site.css`: layout and
   look; it holds no colour literal. Both are linked from `index.html`, so they apply with script off.
 - `src/link.ts`: `readLink(search)` and `writeLink(search, hash, effect, values)`, pure: `?effect=<id>&<setting>=<value>`
@@ -77,9 +77,16 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   then of what covers the page below it: the one child at each level whose box is half the root's area or more (`COVERS`),
   fixed ones passed over, so a white `main` on a teal `body` is the ground (`plans/covering-ground.md`); the elements
   below the root that painted are the carriers, marked `data-htmlgpu-fx="ground"` by `wrap.ts` and cleared by the
-  sheet while a masked effect runs, found again on each measure by `findCarriers`; `decideGround` pure over the chain), `tints.ts` (`DEFAULT_TINTS`, held equal to `tokens.css` by
-  `test/fx-tints.test.ts`; `--fx-<name>` on the root overrides; rain is the root's `color`; `decideTints` pure),
-  `measure-generic.ts` (`measureGeneric(ground)`: reads facts, `classify` pure; `h1`-`h6`, controls, `hr` and wide
+  sheet while a masked effect runs, found again on each measure by `findCarriers`; `decideGround` pure over the chain), `bands.ts` (`decideBand`, pure: a
+  band is a plain colour of its own (no image, radius, `box-shadow` or side border) that fills its parent's content box,
+  in the flow, 48 px or taller, and is a third of the view tall (`BAND_TALL`) or stacked against a sibling that fills the
+  column; or covers half the root; `data-fx-ground` forces one, `data-fx-solid` forbids; `groundBeneath`: the innermost
+  band holding an element, else the base ground; `plans/ground-map.md`), `tints.ts` (`DEFAULT_TINTS`, held equal to `tokens.css` by
+  `test/fx-tints.test.ts`, and `LIGHT_TINTS`; both sets are handed to the shader, which picks by the ground under each
+  pixel; `--fx-<name>` on the root sets both; rain is the root's `color`; `decideTints` pure),
+  `measure-generic.ts` (`measureGeneric(ground, carriers)`: reads facts, finds bands in the same pass and judges each
+  element against the ground beneath it, keeping a marked element's colour (it reads transparent while marked) and
+  starting from the carriers' colours; returns `{ blocks, bands }`; `classify` pure; `h1`-`h6`, controls, `hr` and wide
   borders, and cards by background or border at 48 by 48 or more; `[data-fx-solid]` adds, `[data-fx-ignore]` leaves out
   the element and what is inside it; at most 5000 elements read) and `generic.ts` (`genericReaders(root)`: the three as
   `mount`'s options). `fixtures/minimal.html` imports `mount` and the readers directly, for `smoke/host.spec.ts`. The
@@ -97,16 +104,18 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   `dist/fx/fx-<id>.js`, then `fx/README.md` copied beside them. `fx/README.md`: the readme for a page's author; its words
   are `plans/drop-in-words.md`, agreed by Chris, and every figure in it (settings, ranges, `--fx-*` names, sizes) was read
   from the code by hand, not by a test. `test/drop-checks.ts` (+ its test) reads a built file for what must not be in it.
-- `fixtures/`: eight host pages, plain HTML with one script tag chosen by `?fx=<id>` (and `&fx2=` for a second):
+- `fixtures/`: nine host pages, plain HTML with one script tag chosen by `?fx=<id>` (and `&fx2=` for a second):
   `light.html` (white, a fixed header, a sticky aside, cards, a form, long), `dark.html` (the same on the brochure's
   dark), `root.html` (`data-fx-root`, with a fixed element inside and one outside), `control.html` (`data-fx-control`),
   `gradient.html` (a gradient on `body`), `two.html` (two scripts), `sheet.html` (a white `main` on a teal `body`, as tombola.co.uk is built; `?swap` replaces
-  `main` 1 s in, `?nested` puts a grey wrapper round it; two images from `[::1]`, another origin), and `minimal.html` (the core with no drop-in file).
+  `main` 1 s in, `?nested` puts a grey wrapper round it; two images from `[::1]`, another origin), `bands.html` (a white page with its content in a centred 1200 px column: a dark hero a third of the view tall, a grey
+  section of bordered white cards, a white section, a teal footer band; `?gradient`, `?inset`, `?radius` keep the hero a
+  card, `?swap` adds a green band 1 s in), and `minimal.html` (the core with no drop-in file).
 - `src/effects/` (time is handed in; no DOM, no GPU; all pure): `catalog.ts` (the sixteen effects, their labels, and which
   are ambient, masked, brighten the ground (lighten a dark one or shade a light one) and still (no motion of their own: Shadows and Paper): said once), `ripples.ts` (ripple list), `scroll.ts` (scroll amount),
   `preference.ts` (what the effects state should be from the reduced-motion setting, whether the effect is still (a still one is on under reduced motion), and whether the visitor has used the
   control), `frame.ts` (per frame: expire, ease, say whether to draw and whether to ask for more; an ambient effect
-  always asks), `uniforms.ts` (the one uniform layout, packed; 568 floats, ending in `params`, the drawn effect's settings),
+  always asks), `uniforms.ts` (the one uniform layout, packed; 576 floats, with a light and a dark pair of tints, ending in `params`, the drawn effect's settings),
   `settings.ts` (each effect's settings, said once: label, range, step, default, words, whether it rebuilds a
   simulation, and its `params` slot; `paramsFor` packs them; the two counts, snow's flakes and water's amount, are
   carried out by `renderer.setAmount` at the next upload and restart that simulation), `boxes.ts` (the page's blocks to webs' corners, neon tube
@@ -118,7 +127,10 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   busy window: wet, then the fade), `garden.ts` (the growth grid over the whole page, in page coordinates, kept for the
   visit: dwell, reading up to `READ_MAX`, seeds; never falls),
   `sources.ts` (the shared file joined in front of a shader, `withCommon`, and the halo's text: no effect's own shader, which its module imports). The shaders: `common.wgsl` (the shared struct, the
-  mask, the hash, the cap helpers; joined in front of each), `ripples.wgsl` (the rings only), `stretch.wgsl` (Scroll stretch: while the page scrolls, the middle of the view lags its edges and red and blue part, `LAG` scaled by Stretch and `FRINGE` by Colour split; the bend Ripples had until `plans/scroll-stretch.md`), `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
+  mask, the hash, the cap helpers; `ground_at(p)` reads the ground texture at the pixel and `mode_at(g)` is
+  `ground-mode.ts`'s luminance rule again, held equal by `test/fx-ground-mode.test.ts`; the mask, `lay`, `over_ground` and
+  the tints go by the ground under each pixel; joined in front of each), `ground-map.wgsl` (the bands as instanced quads;
+  `src/effects/ground-map.ts` culls and caps them, `BANDS_MAX` 256, pure), `ripples.wgsl` (the rings only), `stretch.wgsl` (Scroll stretch: while the page scrolls, the middle of the view lags its edges and red and blue part, `LAG` scaled by Stretch and `FRINGE` by Colour split; the bend Ripples had until `plans/scroll-stretch.md`), `godrays.wgsl`, `cobwebs.wgsl`, `snow.wgsl`,
   `smoke.wgsl`, `water.wgsl`, `neon.wgsl`, `caustics.wgsl`, `rain.wgsl`, `dissolve.wgsl` (the page with holes where grains are away, and
   the layer of loose grains over it), `ink.wgsl`, `garden.wgsl` (moss, sprouts and flowers from the growth texture, no
   compute), `shadows.wgsl` (a contact shadow from the texture's alpha, a 16-tap blur on a fixed spiral offset away from
@@ -148,7 +160,9 @@ measure, ground, tints, clock, stepped, onState, first, sources })` returns the 
   the first is pinned; one inside an ancestor that makes its own containing block is left alone; `test/pins.test.ts` holds
   the pure parts),
   `renderer.ts` (adapter, device, a pipeline for each effect it is handed as modules, built the first time it is chosen,
-  texture, halo, upload, draw; counts nothing and imports no effect), `field.ts` (the distance field's constants; pure), `sim-gpu.ts` (what the simulations'
+  texture, halo, the ground map, upload, draw; counts nothing and imports no effect), `ground-map.ts` (the ground texture:
+  `rgba8unorm`, the canvas's size, at group 0 binding 3, cleared to the base ground and each band in view drawn in its
+  colour on every upload, before the halo; `readGround` reads it back for `host.spec.ts`), `field.ts` (the distance field's constants; pure), `sim-gpu.ts` (what the simulations'
   GPU modules share: their interface, the solid grid, which the first kit to build makes through `ensureSolid`), `snow-gpu.ts`, `smoke-gpu.ts`, `water-gpu.ts`, `dissolve-gpu.ts`, `ink-gpu.ts`, `garden-gpu.ts` (each one's
   textures, buffers and compute passes; the garden's has none, only its growth texture), `drawable.d.ts` (types the browser has and `lib.dom` lacks). `src/clock.ts`: real or stepped time. `src/test-api.ts`: `window.site`.
   `src/env.d.ts`: WebGPU and Vite client types.
@@ -239,9 +253,17 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
 - A ground painted by a wrapper (`smoke/drop.spec.ts`, `smoke/light.spec.ts`, `sheet.html`): snow drawn over the white
   `main`, the lit effects at 8 levels and 7:1 and 3:1, the marks gone after off, Ripples leaving `main` alone, a swapped
   `main` marked within a frame, and the `[fx]` line counting images from another origin with no `crossorigin` (all held).
-  A grey wrapper round a white sheet: its margin is drawn white while a masked effect runs (held, as the readme says). Not
-  held: a page whose ground changes colour while open keeps the first reading; a page whose `body` colour shows through a
-  header with no background of its own gets that header drawn in the sheet's colour.
+  A grey wrapper round a white sheet: both are bands, and its margin is drawn grey (held). `sheet.html`'s teal header and
+  footer are bands and marked with `main` (held). Not held: a page whose base ground changes colour while open keeps the
+  first reading, as a marked band keeps its colour; a page whose `body` colour shows through a header with no background
+  of its own gets that header drawn in the sheet's colour.
+- Bands of colour (`plans/ground-map.md`; `bands.html`, `test/fx-bands.test.ts`, `test/ground-map.test.ts`): the band
+  rule at 1280 and 390 and in a centred column; the fixtures' cards stay cards; the ground texture read back holds each
+  band's colour; snow over the hero and over a band added later; no flake resting on a band's edge; the lit effects
+  lighten the dark hero and shade the white page by 8 levels or more with text at 7:1 and slab edges at 3:1 in each; no
+  hole in Caustics; Shadows, Paper and Dappled shade per region; off puts every band back; Ripples, Rain and Scroll
+  stretch clear none; a gradient, inset or rounded hero stays a card with no refusal (all held). Not held: overlapping
+  positioned bands and `z-index` (drawn in document order), and a band's colour changed while marked.
 - A host page (`smoke/host.spec.ts`, `fixtures/minimal.html`): `body` as the root wraps and unwraps to the same nodes in
   the same order with scroll and focus (held, with five turns); a gradient ground refuses the masked effects, and
   Ripples runs (held); a node added to the root is measured (held). Not tried: a root whose ground is a `color()` or
@@ -328,12 +350,12 @@ Each path a new thing can reach, in this project's terms; the plan's own list is
   median and 95th centile within 40% or one timer step of 0.1 ms; uploads and draws per frame within 15%. The
   tolerance and the 12-run wobble that chose it are written in the spec's header. The time figures are coarse
   (`performance.now()` reads in 0.1 ms steps): the gate sees a doubling, not a 10% slip. Download of a first visit
-  (HTML, CSS, JS of `dist/`; raw 186,059 and gzip 60,595 bytes since Dissolve, Ink bleed and Garden, budget 204,665 and
+  (HTML, CSS, JS of `dist/`; raw 206,735 and gzip 67,044 bytes since the ground map and the longer brochure, budget 227,409 and 73,748 (Chris, 2026-12-01: rewrite it; about 4 kB raw is the two new sections, the rest the ground map's code and shaders); before that, raw 186,059 and gzip 60,595 bytes since Dissolve, Ink bleed and Garden, budget 204,665 and
   66,655 (Chris, 2026-11-29: raise it, past the 60 kB line); raw 130,710 and gzip 43,251 bytes since the settings, 123,071 and 40,705 before them;
   111,923 and 37,024 after the effects with the WGSL stripped; 29,892 and 11,544 before the effects, and 151,751 and 50,326 with the effects before the strip; 140,238 and 47,337 since the drop-in, which put `pins.ts` and the
   console lines in the brochure's bundle): not over the baseline plus 10%, written in the baseline file. The effects plan
   held the total under 60 kB gzipped before any is split out; it is at 60.6, and the line moved with the budget. The baseline's `drop` key holds each drop-in
-  file on its own the same way (raw and gzip, plus 10%); written again on 2026-11-29 for the three new effects, in gzipped bytes: ripples 18,365, godrays 18,645, cobwebs 21,097, snow 26,168, smoke 24,567, water 24,376, neon 19,819, caustics 18,430, rain 18,975, dissolve 24,845, ink 23,276, garden 21,381 (raw 46,614 to 70,866); and on 2026-11-30 for the three quiet effects alone, by hand, so that the other twelve's budgets were not raised: shadows 18,743, paper 18,958, dapple 19,111. With the quiet effects' settings tables the other twelve measured 18,647 to 26,482, inside their budgets. Every file carries every effect's settings table, so a new effect grows them all. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
+  file on its own the same way (raw and gzip, plus 10%); written again on 2026-11-29 for the three new effects, in gzipped bytes: ripples 18,365, godrays 18,645, cobwebs 21,097, snow 26,168, smoke 24,567, water 24,376, neon 19,819, caustics 18,430, rain 18,975, dissolve 24,845, ink 23,276, garden 21,381 (raw 46,614 to 70,866); and on 2026-11-30 for the three quiet effects alone, by hand, so that the other twelve's budgets were not raised: shadows 18,743, paper 18,958, dapple 19,111. With the quiet effects' settings tables the other twelve measured 18,647 to 26,482, inside their budgets. Written again on 2026-12-01 for the ground map (Chris: rewrite it), which grew every file by about 7.3 kB raw and 2.3 kB gzip (the band rule, the ground pass, `ground_at` in each shader), in gzipped bytes before and after: ripples 18,365 to 21,879, godrays 18,645 to 22,307, cobwebs 21,097 to 24,683, snow 26,168 to 29,763, smoke 24,567 to 28,245, water 24,376 to 28,030, neon 19,819 to 23,505, caustics 18,430 to 22,079, rain 18,975 to 22,624, dissolve 24,845 to 28,478, ink 23,276 to 26,924, garden 21,381 to 24,950, shadows 18,743 to 22,114, paper 18,958 to 22,320, dapple 19,111 to 22,501, stretch 18,507 to 21,764 (raw 57,047 to 81,886). Snow is 237 bytes under the 30,000 gzip line of `test/drop-checks.ts`. Every file carries every effect's settings table, so a new effect grows them all. Idle is criterion 10, not repeated here. The three scenes are Ripples only: the other effects are held by
   the frame gate above, which times frames and not script.
 - `npm run build` runs `tsc` then Vite; the build links the stylesheets and bundles `main.ts`.
 
@@ -399,7 +421,7 @@ says the figure before and after.
 - **No drop-in look pictures.** The drop-in files run on the real clock and take no test API, so what they
   draw is not deterministic: they are held by what is measured and not by a picture. The brochure's pictures are unchanged by the drop-in work (0
   pixels).
-- **The brochure loads all sixteen effects on a first visit**: about 63,000 gzip bytes (60,595 before the quiet effects; the budget, 66,655, is unchanged and the baseline's `download` key was not written again). Loading each on demand was offered and
+- **The brochure loads all sixteen effects on a first visit**: 67,044 gzip bytes since the ground map and the longer brochure (the baseline's `download` key written on 2026-12-01). Loading each on demand was offered and
   not chosen (2026-11-29). It carries `pins.ts` and the console lines too, unused on the brochure.
 - **Dissolve moves the content itself**, as Rain does, while grains are loose: it is held instead by being exact at rest
   (0 pixels) once every grain is home. Grains drift by default (Chris, 2026-11-29); a grain inside the cloud is boxed in by

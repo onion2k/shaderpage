@@ -89,7 +89,10 @@ function readToken(name: string): Colour {
 function readTints(): Tints {
   const out: Tints = {};
   for (const [id, names] of Object.entries(TINTS)) {
-    out[id as EffectId] = { tint: readToken(names.tint), tint2: names.tint2 ? readToken(names.tint2) : undefined };
+    // The brochure's ground is dark and it has the one set of tokens: its light set is the same colours, never drawn.
+    const tint = readToken(names.tint);
+    const tint2 = names.tint2 ? readToken(names.tint2) : undefined;
+    out[id as EffectId] = { tint, tint2, tintLight: tint, tint2Light: tint2 };
   }
   return out;
 }

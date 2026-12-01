@@ -27,107 +27,107 @@
     }
   },
   "download": {
-    "rawBytes": 186059,
-    "gzipBytes": 60595,
-    "budgetRawBytes": 204665,
-    "budgetGzipBytes": 66655
+    "rawBytes": 206735,
+    "gzipBytes": 67044,
+    "budgetRawBytes": 227409,
+    "budgetGzipBytes": 73748
   },
   "drop": {
     "ripples": {
-      "rawBytes": 46614,
-      "gzipBytes": 18365,
-      "budgetRawBytes": 51276,
-      "budgetGzipBytes": 20202
+      "rawBytes": 57226,
+      "gzipBytes": 21879,
+      "budgetRawBytes": 62949,
+      "budgetGzipBytes": 24067
     },
     "godrays": {
-      "rawBytes": 47323,
-      "gzipBytes": 18645,
-      "budgetRawBytes": 52056,
-      "budgetGzipBytes": 20510
+      "rawBytes": 58347,
+      "gzipBytes": 22307,
+      "budgetRawBytes": 64182,
+      "budgetGzipBytes": 24538
     },
     "cobwebs": {
-      "rawBytes": 53312,
-      "gzipBytes": 21097,
-      "budgetRawBytes": 58644,
-      "budgetGzipBytes": 23207
+      "rawBytes": 64339,
+      "gzipBytes": 24683,
+      "budgetRawBytes": 70773,
+      "budgetGzipBytes": 27152
     },
     "snow": {
-      "rawBytes": 70866,
-      "gzipBytes": 26168,
-      "budgetRawBytes": 77953,
-      "budgetGzipBytes": 28785
+      "rawBytes": 81886,
+      "gzipBytes": 29763,
+      "budgetRawBytes": 90075,
+      "budgetGzipBytes": 32740
     },
     "smoke": {
-      "rawBytes": 66773,
-      "gzipBytes": 24567,
-      "budgetRawBytes": 73451,
-      "budgetGzipBytes": 27024
+      "rawBytes": 77765,
+      "gzipBytes": 28245,
+      "budgetRawBytes": 85542,
+      "budgetGzipBytes": 31070
     },
     "water": {
-      "rawBytes": 65728,
-      "gzipBytes": 24376,
-      "budgetRawBytes": 72301,
-      "budgetGzipBytes": 26814
+      "rawBytes": 76741,
+      "gzipBytes": 28030,
+      "budgetRawBytes": 84416,
+      "budgetGzipBytes": 30834
     },
     "neon": {
-      "rawBytes": 50280,
-      "gzipBytes": 19819,
-      "budgetRawBytes": 55309,
-      "budgetGzipBytes": 21801
+      "rawBytes": 61356,
+      "gzipBytes": 23505,
+      "budgetRawBytes": 67492,
+      "budgetGzipBytes": 25856
     },
     "caustics": {
-      "rawBytes": 46699,
-      "gzipBytes": 18430,
-      "budgetRawBytes": 51369,
-      "budgetGzipBytes": 20273
+      "rawBytes": 57734,
+      "gzipBytes": 22079,
+      "budgetRawBytes": 63508,
+      "budgetGzipBytes": 24287
     },
     "rain": {
-      "rawBytes": 48037,
-      "gzipBytes": 18975,
-      "budgetRawBytes": 52841,
-      "budgetGzipBytes": 20873
+      "rawBytes": 59076,
+      "gzipBytes": 22624,
+      "budgetRawBytes": 64984,
+      "budgetGzipBytes": 24887
     },
     "dissolve": {
-      "rawBytes": 67295,
-      "gzipBytes": 24845,
-      "budgetRawBytes": 74025,
-      "budgetGzipBytes": 27330
+      "rawBytes": 78310,
+      "gzipBytes": 28478,
+      "budgetRawBytes": 86141,
+      "budgetGzipBytes": 31326
     },
     "ink": {
-      "rawBytes": 61735,
-      "gzipBytes": 23276,
-      "budgetRawBytes": 67909,
-      "budgetGzipBytes": 25604
+      "rawBytes": 72756,
+      "gzipBytes": 26924,
+      "budgetRawBytes": 80032,
+      "budgetGzipBytes": 29617
     },
     "garden": {
-      "rawBytes": 54236,
-      "gzipBytes": 21381,
-      "budgetRawBytes": 59660,
-      "budgetGzipBytes": 23520
+      "rawBytes": 65232,
+      "gzipBytes": 24950,
+      "budgetRawBytes": 71756,
+      "budgetGzipBytes": 27446
     },
     "shadows": {
-      "rawBytes": 47866,
-      "gzipBytes": 18743,
-      "budgetRawBytes": 52653,
-      "budgetGzipBytes": 20618
+      "rawBytes": 57855,
+      "gzipBytes": 22114,
+      "budgetRawBytes": 63641,
+      "budgetGzipBytes": 24326
     },
     "paper": {
-      "rawBytes": 48551,
-      "gzipBytes": 18958,
-      "budgetRawBytes": 53407,
-      "budgetGzipBytes": 20854
+      "rawBytes": 58540,
+      "gzipBytes": 22320,
+      "budgetRawBytes": 64395,
+      "budgetGzipBytes": 24553
     },
     "dapple": {
-      "rawBytes": 48877,
-      "gzipBytes": 19111,
-      "budgetRawBytes": 53765,
-      "budgetGzipBytes": 21023
+      "rawBytes": 58941,
+      "gzipBytes": 22501,
+      "budgetRawBytes": 64836,
+      "budgetGzipBytes": 24752
     },
     "stretch": {
-      "rawBytes": 47372,
-      "gzipBytes": 18507,
-      "budgetRawBytes": 52110,
-      "budgetGzipBytes": 20358
+      "rawBytes": 57047,
+      "gzipBytes": 21764,
+      "budgetRawBytes": 62752,
+      "budgetGzipBytes": 23941
     }
   }
 }

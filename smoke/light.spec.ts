@@ -5,9 +5,9 @@
 // smoke/effects.spec.ts's criterion 6 does; beside the card, the dark slab's edge at 3:1. The ground is shaded, so the
 // caps are floors here, and the helpers are the same ones with `floor` set.
 import { expect, test, type Page } from '@playwright/test';
-import { luminanceFloor } from '../test/contrast';
+import { luminanceCap, luminanceFloor } from '../test/contrast';
 import { openFx } from './drop-site';
-import { capReport, choose, diff, settle, shot, slabEdgeReport, step, type CssRect } from './site';
+import { capReport, choose, diff, groundChange, settle, shot, slabEdgeReport, step, type CssRect } from './site';
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
@@ -266,5 +266,156 @@ for (const id of ['godrays', 'neon', 'caustics', 'smoke', 'water'] as const) {
     expect(overText, 'pixels near text under the 7:1 floor').toBe(0);
     expect(checkedEdge, 'ground pixels beside a slab that were checked').toBeGreaterThan(200);
     expect(overEdge, 'pixels beside a slab under the 3:1 floor').toBe(0);
+  });
+}
+
+// plans/ground-map.md, criterion 8: the lit effects on a page built from bands of colour (fixtures/bands.html: a dark hero
+// with white text, a light grey section of white cards, a white section, a teal footer), through the drop-in files, in real
+// time. Each region is judged by its own ground: the hero is lightened and the white page darkened, each by at least 8
+// levels, and text keeps 7:1 and a slab's edge 3:1 as drawn in each. (Godrays is held on a light ground only: on a dark
+// one its light is exempt from the text cap, by Chris's word of 2026-11-28.) The teal footer is not asserted: black on it is
+// under 7:1 before any light is laid.
+const HERO: [number, number, number] = [15, 26, 36];
+const GREY: [number, number, number] = [228, 231, 234];
+const WHITE_GROUND: [number, number, number] = [255, 255, 255];
+const WHITE_TEXT_CAP = luminanceCap('#ffffff', 7);
+const WHITE_EDGE_CAP = luminanceCap('#ffffff', 3);
+
+/** Scrolls the page inside the canvas so that an element's top is `at` CSS px from the view's top, and waits for frames. */
+async function scrollBandsTo(page: Page, selector: string, at: number): Promise<void> {
+  await page.evaluate(
+    async ([sel, offset]) => {
+      const box = document.querySelector<HTMLElement>('[data-htmlgpu-fx="page"]');
+      const el = document.querySelector(sel);
+      if (!box || !el) throw new Error('no page in the canvas');
+      box.scrollTop += el.getBoundingClientRect().top - offset;
+      for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    },
+    [selector, at] as [string, number],
+  );
+}
+
+const rectOf = (page: Page, selector: string): Promise<CssRect> =>
+  page.evaluate((sel) => {
+    const r = document.querySelector(sel)?.getBoundingClientRect();
+    if (!r) throw new Error(`nothing matches ${sel}`);
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+  }, selector);
+
+for (const id of ['neon', 'caustics', 'smoke', 'water'] as const) {
+  test(`bands.html with ${id}: the hero is lightened and the white page darkened by at least 8 levels each, and text keeps 7:1 and a slab's edge 3:1 in each`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const frames = (n: number) =>
+      page.evaluate(async (count) => {
+        for (let i = 0; i < count; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      }, n);
+    // The plain pictures: the same page at rest in the canvas (Ripples, nothing pressed), at the top and with the white section in view.
+    await openFx(page, 'bands.html', 'ripples');
+    await frames(5);
+    const plainTop = await shot(page);
+    await scrollBandsTo(page, '#white', 150);
+    const plainWhite = await shot(page);
+
+    await openFx(page, 'bands.html', id);
+    // Water is poured by a press and dragged: that must not select the page's text (the browser's highlight is not the effect's).
+    await page.addStyleTag({ content: '* { user-select: none !important; }' });
+    await page.mouse.move(640, 250);
+    const stir = async () => {
+      if (id === 'water') await page.mouse.down();
+      for (let i = 0; i < 6; i++) await page.mouse.move(200 + i * 160, 150 + (i % 2) * 90);
+      if (id === 'water') await page.mouse.up();
+      await frames(20);
+    };
+
+    // The top of the page: the hero and the grey section.
+    const hero = await rectOf(page, '#hero');
+    const grey = await rectOf(page, '#grey');
+    const heroSlabs = await rectsOf(page, '#hero button');
+    const cards = await rectsOf(page, '.card, #grey input, #grey button');
+    // The hero's ground is read taken in 6 CSS px from its edge: beyond it is the white page, which the picture-reading cap counts
+    // as content (far from the hero's colour) and the shader, which sees nothing there but ground, does not.
+    const inner = { x: hero.x + 6, y: hero.y + 6, width: hero.width - 12, height: hero.height - 12 };
+    const views = { hero: [inner], grey: [{ ...grey, height: Math.min(grey.height, 800 - grey.y) }] };
+    let lit = await shot(page);
+    let heroMove = await groundChange(page, plainTop, lit, { rects: views.hero, scale: 2, ground: HERO });
+    for (let attempt = 0; attempt < 40 && heroMove.up < 8; attempt++) {
+      await stir();
+      lit = await shot(page);
+      heroMove = await groundChange(page, plainTop, lit, { rects: views.hero, scale: 2, ground: HERO });
+    }
+    const heroText = await capReport(page, plainTop, lit, {
+      rects: views.hero,
+      scale: 2,
+      ground: HERO,
+      cap: WHITE_TEXT_CAP,
+      reach: 5,
+      slabs: heroSlabs,
+    });
+    const heroEdge = await slabEdgeReport(page, plainTop, lit, {
+      slabs: heroSlabs,
+      scale: 2,
+      ground: HERO,
+      cap: WHITE_EDGE_CAP,
+      reach: 2,
+    });
+    const greyText = await capReport(page, plainTop, lit, {
+      rects: views.grey,
+      scale: 2,
+      ground: GREY,
+      cap: TEXT_FLOOR,
+      reach: 5,
+      slabs: cards,
+      floor: true,
+    });
+    const greyEdge = await slabEdgeReport(page, plainTop, lit, {
+      slabs: cards,
+      scale: 2,
+      ground: GREY,
+      cap: SLAB_FLOOR,
+      reach: 2,
+      floor: true,
+    });
+
+    // The white section, scrolled to.
+    await scrollBandsTo(page, '#white', 150);
+    const white = await rectOf(page, '#white');
+    const whiteRects: CssRect[] = [{ ...white, height: Math.min(white.height, 800 - white.y) }];
+    let litWhite = await shot(page);
+    let whiteMove = await groundChange(page, plainWhite, litWhite, {
+      rects: whiteRects,
+      scale: 2,
+      ground: WHITE_GROUND,
+    });
+    for (let attempt = 0; attempt < 40 && whiteMove.down > -8; attempt++) {
+      await stir();
+      litWhite = await shot(page);
+      whiteMove = await groundChange(page, plainWhite, litWhite, { rects: whiteRects, scale: 2, ground: WHITE_GROUND });
+    }
+    const whiteText = await capReport(page, plainWhite, litWhite, {
+      rects: whiteRects,
+      scale: 2,
+      ground: WHITE_GROUND,
+      cap: TEXT_FLOOR,
+      reach: 5,
+      floor: true,
+    });
+    console.log(
+      `bands ${id}: hero up ${heroMove.up} (down ${heroMove.down}, ${heroMove.changed} of ${heroMove.count} pixels changed); text ${heroText.checked} checked, ${heroText.over} over (worst ${heroText.worst.toFixed(4)} of ${WHITE_TEXT_CAP.toFixed(4)}); edge ${heroEdge.checked} checked, ${heroEdge.over} over; grey text ${greyText.checked}/${greyText.over}, edge ${greyEdge.checked}/${greyEdge.over}; white down ${whiteMove.down} (up ${whiteMove.up}); text ${whiteText.checked}/${whiteText.over}`,
+    );
+    expect(heroMove.up, 'the largest the hero’s ground was lightened, in levels').toBeGreaterThanOrEqual(8);
+    // Neon draws night over a dark ground (it darkens what no tube lights, as on the brochure), so only the others must not darken it.
+    if (id !== 'neon') expect(heroMove.down, 'the hero was not darkened').toBeGreaterThanOrEqual(-2);
+    expect(heroText.checked, 'hero ground pixels near its text').toBeGreaterThan(1000);
+    expect(heroText.over, 'hero pixels near text over the 7:1 cap').toBe(0);
+    expect(heroEdge.checked, 'hero ground pixels beside its button').toBeGreaterThan(50);
+    expect(heroEdge.over, 'hero pixels beside the button over the 3:1 cap').toBe(0);
+    expect(greyText.over, 'grey pixels near text under the 7:1 floor').toBe(0);
+    expect(greyEdge.over, 'grey pixels beside a card under the 3:1 floor').toBe(0);
+    expect(whiteMove.down, 'the largest the white page was darkened, in levels').toBeLessThanOrEqual(-8);
+    expect(whiteMove.up, 'the white page was not lightened').toBeLessThanOrEqual(2);
+    expect(whiteText.checked, 'white pixels near its text').toBeGreaterThan(300);
+    expect(whiteText.over, 'white pixels near text under the 7:1 floor').toBe(0);
   });
 }

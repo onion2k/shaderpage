@@ -54,10 +54,13 @@ fn rho_soft(px: vec2f) -> f32 {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   // Painted opaque: the page's own pixel, exactly.
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
   let d = rho_soft(css);
-  if (d < 0.03) { return over_ground(c); }
+  if (d < 0.03) { return over_ground(c, ip); }
 
   // A body where the density passes the edge, and a faint one below it, so that a thin falling stream shows.
   let body = smoothstep(EDGE * 0.85, EDGE * 1.2, d);
@@ -83,8 +86,9 @@ fn rho_soft(px: vec2f) -> f32 {
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(css));
 
   // The colour: the token, paler where it is fast.
-  let white = vec3f(max(u.tint.r, max(u.tint.g, u.tint.b)));
+  let t1 = tint_at(ip);
+  let white = vec3f(max(t1.r, max(t1.g, t1.b)));
   // Beside a slab the foam is not paled: the colour stays the token's, which the slab cap is worked out for.
-  let colour = mix(u.tint.rgb, white, 0.55 * foam * smoothstep(2.0, 4.0, slab_distance(css)));
-  return over(c, mix(u.ground.rgb, colour, k));
+  let colour = mix(tint_at(ip), white, 0.55 * foam * smoothstep(2.0, 4.0, slab_distance(css)));
+  return over(c, mix(gnd, colour, k));
 }

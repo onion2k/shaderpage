@@ -63,6 +63,9 @@ fn fibre(p: vec2f) -> f32 {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
   let p = css + u.page;
@@ -74,7 +77,7 @@ fn fibre(p: vec2f) -> f32 {
   var f = near_content(FIBRE_MAX * u.params[0].y, LIGHT_NEAR_MAX, d);
   f = near_slab(f, SLAB_NEAR_MAX, slab);
   // A fibre is paler than the sheet on a dark ground and darker on a light one; the grain goes both ways.
-  let toward = select(1.0, -1.0, u.ground_mode > 0.5);
+  let toward = select(1.0, -1.0, mode > 0.5);
   let change = grain(p / u.params[0].z) * g + fibre(p) * f * toward;
-  return over(c, clamp(u.ground.rgb + vec3f(change), vec3f(0.0), vec3f(1.0)));
+  return over(c, clamp(gnd + vec3f(change), vec3f(0.0), vec3f(1.0)));
 }

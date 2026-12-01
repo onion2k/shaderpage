@@ -414,7 +414,7 @@ describe('the shaders and the script agree (criterion 13: each compute pass’s 
   it('draws a glint from the token, a four-point star, and shades each flake brighter toward the upper left', () => {
     expect(flakesWgsl).toMatch(/@vertex\s+fn\s+glint_vs/);
     expect(flakesWgsl).toMatch(/@fragment\s+fn\s+glint_fs/);
-    expect(read('snow.wgsl')).toMatch(/u\.tint2/);
+    expect(read('snow.wgsl')).toMatch(/tint2_at\(ip\)/);
     expect(flakesWgsl).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(read('snow.wgsl')).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(step).not.toMatch(/Math\.random|random\s*\(/i);

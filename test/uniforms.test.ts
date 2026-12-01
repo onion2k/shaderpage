@@ -26,6 +26,8 @@ import {
   TIME,
   TINT,
   TINT2,
+  TINT_LIGHT,
+  TINT2_LIGHT,
   TUBES,
   TUBE_FLOATS,
   TUBE_STATE,
@@ -67,6 +69,8 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
     expect(WEB_A * 4).toBe(layout.fields.webA.offset);
     expect(WEB_B * 4).toBe(layout.fields.webB.offset);
     expect(BOX_KINDS * 4).toBe(layout.fields.boxKinds.offset);
+    expect(TINT_LIGHT * 4).toBe(layout.fields.tint_light.offset);
+    expect(TINT2_LIGHT * 4).toBe(layout.fields.tint2_light.offset);
     expect(PARAMS * 4).toBe(layout.fields.params.offset);
   });
 
@@ -95,6 +99,8 @@ describe('the layout the script writes, against the one WGSL gives the shader (c
         'webA',
         'webB',
         'boxKinds',
+        'tint_light',
+        'tint2_light',
         'params',
       ].sort(),
     );
@@ -218,7 +224,7 @@ describe('packUniforms', () => {
       ],
     });
     expect(Array.from(target.subarray(BOX_KINDS, BOX_KINDS + 8))).toEqual([1, 7, 2, 6, 5, 0, 0, 0]);
-    expect(UNIFORM_FLOATS).toBe(BOX_KINDS + MAX_BOXES + PARAM_FLOATS);
+    expect(UNIFORM_FLOATS).toBe(BOX_KINDS + MAX_BOXES + 8 + PARAM_FLOATS);
   });
 
   it('writes the tubes, the webs, the second tint and their counts where the layout says', () => {

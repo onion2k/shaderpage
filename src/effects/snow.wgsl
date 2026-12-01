@@ -39,14 +39,17 @@ fn far_flakes(p: vec2f, time: f32) -> f32 {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   // Painted opaque: the page's own pixel, exactly.
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
-  var lit = u.ground.rgb;
-  lit = mix(lit, u.tint.rgb, FAR_OPACITY * far_flakes(css, u.time));
+  var lit = gnd;
+  lit = mix(lit, tint_at(ip), FAR_OPACITY * far_flakes(css, u.time));
 
   // The flakes: the layer is the canvas's own size, so the pixel being drawn is the pixel to read.
   let seen = textureLoad(flake_layer, vec2i(v.pos.xy), 0);
-  lit = lit * (1.0 - seen.r) + u.tint.rgb * seen.g;
-  lit = mix(lit, u.tint2.rgb, seen.b);
+  lit = lit * (1.0 - seen.r) + tint_at(ip) * seen.g;
+  lit = mix(lit, tint2_at(ip), seen.b);
   return over(c, lit);
 }

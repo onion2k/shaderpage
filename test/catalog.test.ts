@@ -116,8 +116,10 @@ describe('the shader files', () => {
     'dissolve-source.wgsl',
   ];
 
-  it('are one per effect, the shared file, the halo pass and the simulations’ compute modules, and no others', () => {
-    expect(files).toEqual([...EFFECTS.map((e) => `${e.id}.wgsl`), 'common.wgsl', 'halo.wgsl', ...COMPUTE].sort());
+  it('are one per effect, the shared file, the halo pass, the ground map’s pass and the simulations’ compute modules, and no others', () => {
+    expect(files).toEqual(
+      [...EFFECTS.map((e) => `${e.id}.wgsl`), 'common.wgsl', 'halo.wgsl', 'ground-map.wgsl', ...COMPUTE].sort(),
+    );
   });
 
   it('keep the struct, the vertex shader and the bindings in the shared file alone', () => {

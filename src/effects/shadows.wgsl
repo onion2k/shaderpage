@@ -30,6 +30,9 @@ fn caster(uv: vec2f) -> f32 {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let px = v.uv * u.res;
   let css = px / u.scale;
@@ -56,6 +59,6 @@ fn caster(uv: vec2f) -> f32 {
   var k = near_content(SHADOW_MAX * u.params[0].z * cover, LIGHT_NEAR_MAX, d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(css));
   // On a light ground the shade is taken from it, as `lay` does with a black tint; on a dark one it is deepened.
-  let shade = select(min(k * DARK_GAIN, 0.9), k, u.ground_mode > 0.5);
-  return over(c, u.ground.rgb * (1.0 - shade));
+  let shade = select(min(k * DARK_GAIN, 0.9), k, mode > 0.5);
+  return over(c, gnd * (1.0 - shade));
 }

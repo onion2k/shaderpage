@@ -80,6 +80,80 @@
           </ol>
         </section>
 
+        <section id="gallery" aria-labelledby="gallery-title">
+          <h2 id="gallery-title">Sixteen effects</h2>
+          <p>
+            Each one is chosen from the Effect menu at the top. Each draws over the same page, which stays where it was
+            laid out.
+          </p>
+          <ul class="steps" role="list">
+            <li class="card">
+              <h3>Ripples</h3>
+              <p>Move the pointer or press, and the page ripples.</p>
+            </li>
+            <li class="card">
+              <h3>Godrays</h3>
+              <p>Light falls from the pointer, and the page&#x27;s own shapes cast its shadows.</p>
+            </li>
+            <li class="card">
+              <h3>Cobwebs</h3>
+              <p>Webs hang in the corners of the boxes. Sweep through one and it tears, then grows back.</p>
+            </li>
+            <li class="card">
+              <h3>Snow</h3>
+              <p>Flakes drift down on the wind and settle on the tops of letters and boxes.</p>
+            </li>
+            <li class="card">
+              <h3>Smoke and fire</h3>
+              <p>Flames burn along the headings, and smoke rises round the boxes.</p>
+            </li>
+            <li class="card">
+              <h3>Water</h3>
+              <p>Water runs down the page and pools on the letters and boxes it meets.</p>
+            </li>
+            <li class="card">
+              <h3>Neon</h3>
+              <p>Lines of the page light up as neon tubes that flicker.</p>
+            </li>
+            <li class="card">
+              <h3>Caustics</h3>
+              <p>Light through moving water plays over the ground.</p>
+            </li>
+            <li class="card">
+              <h3>Rain on the glass</h3>
+              <p>Drops run down the window and bend what is behind them.</p>
+            </li>
+            <li class="card">
+              <h3>Dissolve</h3>
+              <p>A quick swipe blows the words apart into dust, and it flies home.</p>
+            </li>
+            <li class="card">
+              <h3>Ink bleed</h3>
+              <p>The pointer wets the paper, and the words bleed into it along the fibres.</p>
+            </li>
+            <li class="card">
+              <h3>Garden</h3>
+              <p>Leave the pointer still and moss grows, then sprouts and flowers.</p>
+            </li>
+            <li class="card">
+              <h3>Shadows</h3>
+              <p>Every box casts a soft shadow away from the light.</p>
+            </li>
+            <li class="card">
+              <h3>Paper</h3>
+              <p>The ground takes the grain and fibres of paper.</p>
+            </li>
+            <li class="card">
+              <h3>Dappled shade</h3>
+              <p>Light through leaves moves over the page.</p>
+            </li>
+            <li class="card">
+              <h3>Scroll stretch</h3>
+              <p>As the page scrolls, its middle lags behind its edges.</p>
+            </li>
+          </ul>
+        </section>
+
         <section id="still" aria-labelledby="still-title">
           <h2 id="still-title">Still a web page</h2>
           <p>These are the page's own elements, not a picture of them, so what a web page does still works.</p>
@@ -94,6 +168,29 @@
             <li>
               Chrome's documentation says content inside the canvas is offered to assistive technology as ordinary page
               content. <a href="#source-1" aria-label="Source 1">[1]</a>
+            </li>
+          </ul>
+        </section>
+
+        <section id="own" aria-labelledby="own-title">
+          <h2 id="own-title">On your own page</h2>
+          <p>
+            Each effect is also one script file that can be added to any page. The page keeps its own look and its own
+            words, and the effect is laid over them.
+          </p>
+          <p><code>&lt;script src="fx-snow.js" defer&gt;&lt;/script&gt;</code></p>
+          <ul>
+            <li>
+              The script adds no button of its own. Name your own button on the script tag, and it turns the effect on
+              and off.
+            </li>
+            <li>Settings are attributes on the same tag, such as how much snow falls.</li>
+            <li>
+              A page whose background is made of bands of colour, such as a dark hero over a pale page, is drawn with
+              each band as ground in its own colour, so the effect falls over them all.
+            </li>
+            <li>
+              In a browser without HTML-in-Canvas and WebGPU, the script does nothing and the page is left as it was.
             </li>
           </ul>
         </section>

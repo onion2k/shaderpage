@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A host page with bands of colour</title>
+    <!--
+      plans/ground-map.md: a host page built from blocks of colour on a white page, as many are. The content sits in a
+      centred column of 1200 px (so no share of the page's width tells a hero from a card); inside it a dark hero fills
+      the column and is 40% of the view tall, then a light grey section that holds white bordered cards; a teal footer
+      follows, outside the column. One script tag at the foot is written by the loader below, as on the other
+      fixtures: ?fx=<id>, and any ?data-<setting>=<n> as an attribute of the tag.
+        ?gradient  the hero is a gradient (a card, never ground).
+        ?inset     the hero leaves 40 px of the column at each side (a card).
+        ?radius    the hero has rounded corners (a card).
+        ?swap      adds a new band (#swapband, a green section) before the footer one second after the page loads.
+    -->
+    <style>
+      body {
+        margin: 0;
+        font: 18px/1.5 sans-serif;
+        background: #fff;
+        color: #000;
+      }
+      .column {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      nav {
+        display: flex;
+        gap: 24px;
+        padding: 12px 0;
+      }
+      nav a {
+        color: #000;
+        padding: 12px 4px;
+      }
+      #hero {
+        background: #0f1a24;
+        color: #fff;
+        min-height: 40vh;
+        padding: 48px 32px;
+      }
+      #hero a,
+      #hero button {
+        font: inherit;
+      }
+      #hero button {
+        padding: 8px 16px;
+        border: 1px solid #fff;
+        background: #0f1a24;
+        color: #fff;
+      }
+      #grey {
+        background: #e4e7ea;
+        min-height: 50vh;
+        padding: 32px;
+      }
+      .card {
+        border: 1px solid #000;
+        background: #fff;
+        padding: 16px;
+        margin: 16px 0;
+        max-width: 560px;
+      }
+      #swapband {
+        background: #1d6b3a;
+        color: #fff;
+        min-height: 40vh;
+        padding: 32px;
+      }
+      #white {
+        padding: 32px 0;
+        min-height: 300px;
+      }
+      #foot {
+        background: #00a295;
+        color: #000;
+        min-height: 320px;
+        padding: 32px;
+        box-sizing: border-box;
+      }
+      #foot a {
+        color: #000;
+        padding: 12px 4px;
+      }
+      body.gradient #hero {
+        background: linear-gradient(#0f1a24, #2c4a63);
+      }
+      body.inset #hero {
+        margin: 0 40px;
+      }
+      body.radius #hero {
+        border-radius: 24px;
+      }
+      input {
+        font: inherit;
+        padding: 8px;
+        border: 1px solid #000;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="column">
+      <nav>
+        <strong>Bands</strong>
+        <a href="#grey">Cards</a>
+        <a href="#foot">Footer</a>
+      </nav>
+      <section id="hero">
+        <h1>A dark hero</h1>
+        <p>White text on a dark band that fills the column. The page around it is white.</p>
+        <p><button id="cta" type="button">Get started</button></p>
+      </section>
+      <section id="grey">
+        <h2>Cards on a grey band</h2>
+        <div class="card">
+          <h3>First card</h3>
+          <p>A white card with a border, on a light grey section.</p>
+        </div>
+        <div class="card">
+          <h3>Second card</h3>
+          <form id="form">
+            <label>Your name <input id="name" name="name" /></label>
+            <button id="send" type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+      <section id="white">
+        <h2>White again</h2>
+        <p>Black text on the white page, below the bands.</p>
+      </section>
+    </div>
+    <footer id="foot">
+      <div class="column">
+        <p>A teal footer band.</p>
+        <a href="#hero">Back to the top</a>
+      </div>
+    </footer>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        ['gradient', 'inset', 'radius'].forEach(function (name) {
+          if (q.has(name)) document.body.classList.add(name);
+        });
+        document.getElementById('form').addEventListener('submit', function (e) {
+          e.preventDefault();
+        });
+        if (q.has('swap')) {
+          setTimeout(function () {
+            var band = document.createElement('section');
+            band.id = 'swapband';
+            band.innerHTML = '<h2>A new band</h2><p>Added by the page after one second.</p>';
+            var white = document.getElementById('white');
+            white.parentNode.insertBefore(band, white);
+            window.swapped = performance.now();
+          }, 1000);
+        }
+      })();
+    </script>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var tag = '<script src="/dist/fx/fx-' + (q.get('fx') || 'ripples') + '.js" defer';
+        q.forEach(function (v, k) {
+          if (k.indexOf('data-') === 0) tag += ' ' + k + '="' + v.replace(/"/g, '&quot;') + '"';
+        });
+        document.write(tag + '></' + 'script>');
+      })();
+    </script>
+  </body>
+</html>

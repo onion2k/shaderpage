@@ -36,7 +36,7 @@ fn solid_cells(@builtin(global_invocation_id) id: vec3u) {
   for (var j = 0; j < 4; j++) {
     for (var i = 0; i < 4; i++) {
       let p = clamp(vec2i(origin + (vec2f(f32(i), f32(j)) + 0.5) * 0.25 * span), vec2i(0), last);
-      solid = max(solid, solid_mask(textureLoad(tex, p, 0)));
+      solid = max(solid, solid_mask(textureLoad(tex, p, 0), p));
     }
   }
   let centre = (vec2f(id.xy) + vec2f(0.5)) * cells.size;

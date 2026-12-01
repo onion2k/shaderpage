@@ -30,7 +30,7 @@ describe('rain.wgsl', () => {
   it('never fills a drop: nothing is drawn over the page there but a small glint and a slight rim', () => {
     // The rim darkens by at most 20 per cent, and the glint is a mix towards the tint, not a fill.
     expect(wgsl).toMatch(/1\.0\s*-\s*0\.1\d\s*\*\s*bend\.rim/);
-    expect(wgsl).toMatch(/mix\(c\.rgb,\s*u\.tint\.rgb/);
+    expect(wgsl).toMatch(/mix\(c\.rgb,\s*tint_at\(ip\)/);
   });
 
   it('lets the last drop of a shower dry at least 3 s before the next cycle', () => {

@@ -36,6 +36,9 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let px = v.uv * u.res;
   let start = hash(px, 0.0);
@@ -56,7 +59,9 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
     let q = nearest(a, b, px);
     let d = distance(px, q) / u.scale;
     if (d > 4.0 * wide) { continue; }
-    let hue = mix(u.tint.rgb, u.tint2.rgb, u.tubeState[i].y);
+    // The set for this ground, by a mix on `mode` (0 or 1) and not tint_at's select: on the brochure's look picture a select
+    // here moved levels (the compiler's rounding), a mix with mode 0 is the dark set exactly.
+    let hue = mix(mix(u.tint.rgb, u.tint_light.rgb, mode), mix(u.tint2.rgb, u.tint2_light.rgb, mode), u.tubeState[i].y);
 
     var through = 1.0;
     for (var j = 0; j < PER_TUBE; j++) {
@@ -87,11 +92,11 @@ fn nearest(a: vec2f, b: vec2f, p: vec2f) -> vec2f {
   k = max(k, bright * near_tube * smoothstep(7.4, 8.4, dsolid));
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(px / u.scale));
   // It is night on a dark ground. A light ground is not darkened: the tubes shade it as they are, there being no night to lay them on.
-  let night = mix(NIGHT, 1.0, u.ground_mode);
-  var lit = lay(u.ground.rgb * night, hue, k);
+  let night = mix(NIGHT, 1.0, mode);
+  var lit = lay(gnd * night, hue, k, ip);
   // The white-hot centre: the tube's colour pushed to its brightest channel, over the bloom. On a light ground the core is the
   // tube's own colour, since a paler centre would be lost against the ground.
-  let hot = mix(mix(core_colour, vec3f(max(core_colour.r, max(core_colour.g, core_colour.b))), 0.7), core_colour, u.ground_mode);
+  let hot = mix(mix(core_colour, vec3f(max(core_colour.r, max(core_colour.g, core_colour.b))), 0.7), core_colour, mode);
   lit = mix(lit, hot, core * smoothstep(7.4, 8.4, dsolid));
   return over(c, lit);
 }

@@ -41,10 +41,13 @@ fn ink_between(css: vec2f) -> vec4f {
 @fragment fn fs(v: V) -> @location(0) vec4f {
   let c = textureSampleLevel(tex, smp, v.uv, 0.0);
   if (c.a >= 0.999) { return vec4f(c.rgb, 1.0); }
+  let ip = vec2i(v.pos.xy);
+  let gnd = ground_at(ip);
+  let mode = mode_at(gnd);
 
   let css = v.uv * u.res / u.scale;
   let ink = ink_between(css);
-  if (ink.a <= 0.001) { return over(c, u.ground.rgb); }
+  if (ink.a <= 0.001) { return over(c, gnd); }
   let colour = clamp(ink.rgb / ink.a, vec3f(0.0), vec3f(1.0));
   // The ink is darker where it pooled and in the paper's weave: a little texture fixed to the page.
   let weave = 0.82 + 0.18 * hash(floor((css + u.page) / 1.5), 3.0);
@@ -53,5 +56,5 @@ fn ink_between(css: vec2f) -> vec4f {
   let d = textureSampleLevel(halo_text, smp, v.uv, 0.0).r * FIELD_MAX;
   var k = near_content(strength, LIGHT_NEAR_MAX, d);
   k = near_slab(k, SLAB_NEAR_MAX, slab_distance(css));
-  return over(c, mix(u.ground.rgb, colour, k));
+  return over(c, mix(gnd, colour, k));
 }

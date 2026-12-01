@@ -29,8 +29,10 @@ import {
   type SettingValues,
 } from '../effects/settings';
 import type { Tints } from '../effects/tints';
+import { groundRects } from '../effects/ground-map';
 import { packUniforms, UNIFORM_FLOATS } from '../effects/uniforms';
 import { createTimings, type Work } from '../timings';
+import type { Band } from './bands';
 import { plainGroundLine, type GroundReading } from './ground';
 import type { EffectHooks, EffectModule, Hold, Point, PointerAt, View } from './module';
 
@@ -65,6 +67,11 @@ export interface MountOptions {
    * down from the root). Given the colours the carriers were read with. A page with none, as the brochure, has no reader.
    */
   carriers?(root: HTMLElement, colours: readonly string[]): readonly HTMLElement[];
+  /**
+   * The bands of colour the last `measure` found (the generic path: full-width blocks of plain colour, each ground in its
+   * own colour), in document order. A page with none, as the brochure, has no reader.
+   */
+  bands?(): readonly Band[];
   /** Each effect's colours, read when the page is wrapped. */
   tints(): Tints;
   clock: Clock;
@@ -124,6 +131,8 @@ export interface Mount {
   render(): void;
   /** The distance field at points of the view (CSS pixels from the canvas's corner); null where none is made. */
   halo(points: [number, number][], which?: 'all' | 'text'): Promise<number[] | null>;
+  /** The ground texture as last drawn, 8-bit RGBA by pixel in rows of `width`; null where none is made. For tests. */
+  readGround(): Promise<{ width: number; height: number; data: Uint8Array } | null>;
   /** What a test asks of the simulation, read back from the GPU. */
   read(request: unknown): Promise<unknown>;
   loseDevice(): void;
@@ -146,6 +155,8 @@ interface Session {
   remeasuring: number;
   /** The page's blocks in page coordinates, measured on wrap, on resize and when a `<details>` toggles. */
   blocks: Block[];
+  /** The page's bands of colour, read after each measure and marked with the carriers (drawing them is a later part). */
+  bands: readonly Band[];
   /** The ground colour, read when the page was wrapped. */
   ground: Colour;
   /** What the carriers were read with, to know a new element that carries the same. */
@@ -271,6 +282,8 @@ export function mount(options: MountOptions): Mount {
       ground: current.ground,
       tint: colours?.tint,
       tint2: colours?.tint2,
+      tintLight: colours?.tintLight,
+      tint2Light: colours?.tint2Light,
       light: own?.light,
       boxes: uniformBoxes(current.blocks, container.scrollTop),
       params: paramsFor(effectNow, settings[effectNow], shaderParams),
@@ -417,21 +430,30 @@ export function mount(options: MountOptions): Mount {
       pins: createPins(container, wrapped.site),
       remeasuring: 0,
       blocks: [],
+      bands: [],
       ground: reading.colour,
       carrierColours: reading.carrierColours ?? [],
       tints: options.tints(),
     };
     session = current;
     applyAmounts(renderer);
-    // Says whether the elements that paint the ground changed (found again first, so that the measure sees them as the
-    // canvas does, and a page that replaces its `main` has the new one marked).
-    const refind = (): boolean =>
-      options.carriers !== undefined && setCarriers(wrapped, options.carriers(wrapped.site, current.carrierColours));
+    // The elements marked as ground are the carriers (found again first, so that the measure sees them as the canvas
+    // does, and a page that replaces its `main` has the new one marked) and the bands the measure then finds (marked
+    // after it, since they come out of it; a band marked now is read by its kept colour on the next measure). Each
+    // call marks exactly its set and says whether the marks changed. A mark is an attribute the observer below does not
+    // watch (it takes `class` and `style` only), so marking starts no measure.
+    const hasGround = options.carriers !== undefined || options.bands !== undefined;
+    const mark = (carriers: readonly HTMLElement[], bands: readonly Band[]): boolean =>
+      hasGround && setCarriers(wrapped, [...carriers, ...bands.map((b) => b.el)]);
+    let carrierEls: readonly HTMLElement[] = [];
     const remeasure = (): boolean => {
-      const marked = refind();
+      carrierEls = options.carriers?.(wrapped.site, current.carrierColours) ?? [];
+      const before = mark(carrierEls, current.bands);
       current.blocks = options.measure(container);
+      current.bands = options.bands?.() ?? [];
+      const after = mark(carrierEls, current.bands);
       for (const h of hooksList) h.remeasure?.(current.blocks, container);
-      return marked;
+      return before || after;
     };
     remeasure();
 
@@ -496,7 +518,10 @@ export function mount(options: MountOptions): Mount {
         const began = performance.now();
         try {
           pack(current);
-          if (renderer.upload(container, uniforms)) {
+          const page = { x: container.scrollLeft, y: container.scrollTop };
+          const view = { width: canvas.clientWidth, height: canvas.clientHeight };
+          const ground = { base: current.ground, rects: groundRects(current.bands, page, view) };
+          if (renderer.upload(container, uniforms, ground)) {
             uploads++;
             textureScroll = { x: container.scrollLeft, y: container.scrollTop };
             render(current);
@@ -753,6 +778,7 @@ export function mount(options: MountOptions): Mount {
         return distanceOf(made.data[py * made.width + px]);
       });
     },
+    readGround: async () => (await session?.renderer.readGround()) ?? null,
     read: (request) => (session ? session.renderer.read(request) : Promise.resolve(null)),
     loseDevice: () => session?.renderer.device.destroy(),
     timings: () => timings.list(),

@@ -38,12 +38,13 @@ fn source_cells(@builtin(global_invocation_id) id: vec3u) {
     for (var i = 0; i < 4; i++) {
       let at = corner * u.scale + (vec2f(f32(i), f32(j)) + 0.5) * 0.25 * span;
       if (at.y < 0.0 || at.y > f32(last.y) + 1.0) { continue; }
-      let c = textureLoad(tex, clamp(vec2i(at), vec2i(0), last), 0);
-      let m = solid_mask(c);
+      let p = clamp(vec2i(at), vec2i(0), last);
+      let c = textureLoad(tex, p, 0);
+      let m = solid_mask(c, p);
       solid = max(solid, m);
       colour += c.rgb * m;
       weight += m;
-      all += mix(u.ground.rgb, c.rgb, c.a);
+      all += mix(ground_at(p), c.rgb, c.a);
       inside += 1.0;
     }
   }
