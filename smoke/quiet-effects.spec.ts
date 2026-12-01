@@ -119,7 +119,8 @@ test.describe('Shadows', () => {
   test('criterion 7: no ground within 5 CSS px of text is darker than the plain ground, at every setting at its highest', async ({
     page,
   }) => {
-    for (const at of [0, 700, 1500]) {
+    // 2450: the "Still a web page" section's heading and words (1500 is now inside the gallery's cards).
+    for (const at of [0, 700, 2450]) {
       await open(page);
       const plain = await rest(page, at);
       await setSettings(page, 'shadows', { depth: 16, softness: 24, strength: 2, angle: 0 });
